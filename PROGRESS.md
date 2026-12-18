@@ -21,13 +21,19 @@ _Last updated: 2026-12-18 by Antigravity_
 - [x] M4: Implement `vecdb-storage` (`Wal`, `snapshot`, `StorageEngine`) with CRC32 framing, atomic temp+rename snapshots, crash-recovery tests; **98.04%** line coverage (`engine.rs` 98.55%, `snapshot.rs` 97.60%, `wal.rs` 98.17%) via `cargo llvm-cov` (commit `1fbd5e2`, 2026-12-18)
 - [x] M5: Implement `vecdb-server` (`axum 0.8` + `tokio`) with all 6 REST endpoints + `/health`, atomic batch validation, `Arc<RwLock<Database>>`, WAL/auto-snapshot persistence, and restart recovery integration tests; 47/47 workspace tests pass (commit `ca3df04`, 2026-12-18)
 - [x] M6: Benchmark `vecdb` vs `FAISS (IndexHNSWFlat)` and `hnswlib` on SIFT1M prefix (`N=50,000, d=128, Q=1,000, M=16, efC=100`); `vecdb` hits **0.9932 recall@10 @ 4,789 QPS** (ef=64), ~1.7–2.1x slower query and ~9x slower build than SIMD C++; charts saved to `docs/bench_recall_qps.png` and `docs/bench_latency.png` (commit `49c7a9b`, tag `v0.6.0`, 2026-12-18)
-- [x] M7: Polish `README.md` with architecture, REST examples, benchmark table & charts; add `docs/M7_PROFILING.md`; bump workspace version to `1.0.0`; run final quality gate and tag `v1.0.0` (2026-12-18)
+- [x] M7: Polish `README.md` with architecture, REST examples, benchmark table & charts; add `docs/M7_PROFILING.md`; bump workspace version to `1.0.0`; run final quality gate and tag `v1.0.0` (commit `00bafb7`, 2026-12-18)
+- [x] Repo visibility switched to PUBLIC on GitHub (commit `4105274`, 2026-12-19)
+- [x] B0: Verified native Windows environment, AC power + High Performance scheme, exact P/E-core topology (`EfficiencyClass=1` CPUs `0..=11`, `EfficiencyClass=0` CPUs `12..=15`); added `scripts/get_data.sh`/`ps1`, `bench/python/dataset.py`, `bench/python/env_check.py`, Python unit tests (3/3 pass), `validate-gt` binary; verified SIFT1M SHA256, `FlatIndex` vs SIFT1M ground truth = **1.000000** (50 queries × 1M), computed `data/sift100k` exact ground truth (2026-12-19)
 
 ## In Progress (currently working on)
-- (None — `v1.0.0` complete and all M0–M7 milestones released.)
+- (None — B0 complete and pushed on `feat/benchmarks`; awaiting start of B1.)
 
 ## To Do
-- (No remaining M0–M7 tasks; see Future Scope below.)
+- [ ] B1: Level A harnesses for `vecdb`, `faiss-cpu`, `hnswlib` on `sift100k` (`ef=[10,20,40,80,160,320]`, 3 repeats, median/min/max, `results/level_a.csv`, sanity checks, unit tests)
+- [ ] B2: Full SIFT1M Level A runs (`1t` P-core 0, `6t` P-cores `0x555`, `16t` all threads `0xFFFF`) with 60s cooldowns
+- [ ] B3: Level B HTTP servers (`vecdb` axum, `bench/python/faiss_server.py`, Chroma server mode) and `oha` load tests (concurrency 1, 8, 16, 64 -> `results/level_b.csv`)
+- [ ] B4: `bench/python/plot.py` generating markdown tables from CSVs and 4 charts in `report/`
+- [ ] B5: `REPORT.md` + `README.md` update, PR to `main`, merge when green, tag `v0.7.0`, push
 
 ## Future Scope
 - Metadata filtering during HNSW graph traversal

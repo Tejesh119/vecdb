@@ -8,10 +8,12 @@ Persistence uses a write-ahead log (WAL) plus periodic snapshots, and the server
 The project follows a strict SDLC with short-lived branches, Conventional Commits, automated quality gates, and M0–M7 milestones.
 
 ## 2. Current Status
-- **Milestone:** M7 (Final polish & release) — **complete**, tagged `v1.0.0`
-- **Branch:** `main` (all M0–M7 branches fast-forward merged and deleted)
-- **Last commit hash:** see `git log -1` (tag `v1.0.0`)
-- **Is `main` green?** Yes — 47/47 tests pass, `clippy -D warnings` clean, **98.99%** coverage on `vecdb-hnsw`, **98.04%** on `vecdb-storage`, real SIFT1M (`N=50,000`) benchmarks published in `README.md`.
+- **Milestone:** B0 (Benchmark environment, data loader & ground-truth validation) — **complete** on branch `feat/benchmarks`
+- **Branch:** `feat/benchmarks` (pushed to `origin/feat/benchmarks`; `main` stays green at `4105274`)
+- **Last commit hash:** see `git log -1` on `feat/benchmarks`
+- **Is `main` green?** Yes — 47/47 Rust tests + 3/3 Python unit tests pass, `clippy -D warnings` clean.
+- **OS environment:** **Native Windows** (`Microsoft Windows NT 10.0.26300.0`), AC power (`BatteryStatus=2`), `High performance` plan.
+- **Artifacts:** `results/environment.json` committed; `data/sift1m` and `data/sift100k` generated locally (git-ignored). Future charts will live in `report/`.
 
 ## 3. Architecture
 Workspace crates:
@@ -75,9 +77,9 @@ bench\.venv\Scripts\python.exe -c "import numpy, matplotlib, faiss, hnswlib; pri
 - `cargo-flamegraph` on Windows uses ETW/`blondie` and may require an elevated shell or WSL for full symbols (M7).
 
 ## 8. Immediate Next Steps
-1. Optional performance pass: add AVX2/FMA SIMD distance kernels in `crates/hnsw/src/distance.rs` (runtime `is_x86_feature_detected!("avx2")` dispatch) and re-run `bench/compare.py` to close the ~1.7–2.1x query and ~9x build gap vs FAISS/hnswlib.
-2. Run full 1M SIFT1M benchmark (`$env:VECDB_BENCH_N = "1000000"`) after SIMD tuning and update `docs/M6_REQUIREMENTS.md` and `README.md`.
-3. Consider a `Future Scope` feature: tombstone compaction / background graph rebuild, metadata filtering, or scalar (`int8`) quantization.
+1. Upgrade `bench/src/bin/vecdb_bench_cli.rs` (B1) to sweep `ef=[10,20,40,80,160,320]`, run 3 repeats with CPU affinity pinning (`0x1`, `0x555`, `0xFFFF`), support multi-thread search via `std::thread::scope`, emit `results/level_a.csv` rows, and add unit tests for recall/percentile/CSV helpers.
+2. Add `bench/python/run_level_a.py` running `vecdb`, `faiss-cpu` (`IndexHNSWFlat`), and `hnswlib` on `data/sift100k` with strict AC/power check, throttling sampling, and sanity check (`vecdb recall@10 >= 0.95` at `ef=100`).
+3. Verify CSV output and unit tests on `sift100k`, update `PROGRESS.md` & `HANDOFF.md`, push `feat/benchmarks`, and proceed to B2 (full SIFT1M).
 
 ## 9. Open Questions
 - For future benchmarks, should we add **GloVe-100** (cosine) alongside the current SIFT1M (`N=50,000`, L2) results?

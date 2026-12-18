@@ -113,6 +113,13 @@ Format: Date, Decision, Alternatives considered, Reason.
 - **Alternatives considered:** Best-effort partial batch inserts; per-collection locks plus separate WAL mutex.
 - **Reason:** Keeps WAL and in-memory HNSW state strictly consistent under concurrent writes with simple lock ordering (impossible to deadlock) while allowing parallel read-only searches and gets.
 
+## ADR-019: Native Windows benchmark suite, verified P/E-core masks, and release LTO profile
+- **Date:** 2026-12-19
+- **Decision:** Run all Level A and Level B benchmarks natively on Windows (`Microsoft Windows NT 10.0.26300.0`) inside the existing `bench/` crate + `bench/python/` directory. Configure `[profile.release]` with `lto = "fat"` and `codegen-units = 1`, built with `RUSTFLAGS="-C target-cpu=native"`. Pin single-thread runs to logical CPU `0` (`0x1`), 6-thread P-core runs to `[0, 2, 4, 6, 8, 10]` (`0x555`, verified via `GetLogicalProcessorInformationEx`), and all-thread runs to `0xFFFF`.
+- **Alternatives considered:** Running inside WSL2; moving `bench/Cargo.toml` into `bench/rust/`.
+- **Reason:** All Rust tools and Python wheels (`faiss-cpu`, `hnswlib`) already run cleanly on native Windows without WSL2 virtualization overhead, and keeping `bench/` as the Cargo crate avoids breaking existing `vecdb-bench` paths. Raw ACPI temperature requires elevation on Windows, so `env_check.py` logs `% Processor Performance` and `Processor Frequency` counters instead (documented honestly as a limitation).
+
+
 
 
 
