@@ -3,12 +3,18 @@
 //!
 //! Design highlights:
 //! - Vectors are stored in one contiguous `Vec<f32>`.
-//! - Graph edges are stored as `u32` internal slot indices (no pointers).
+//! - Layer-0 neighbor edges live in one flat contiguous `Vec<u32>` buffer
+//!   (stride `2 * m`); upper layers (`>= 1`) store `u32` edge lists separately.
 //! - Level assignment uses an inline deterministic `SplitMix64` PRNG.
-//! - M2 uses simple neighbor selection (Algorithm 3 from Malkov & Yashunin);
-//!   heuristic selection (Algorithm 4), tombstones, and a reused visited-set
-//!   land in M3.
+//! - Neighbor selection uses Algorithm 4 heuristic diversity selection with
+//!   `keep_pruned_connections = true`.
+//! - Deletions use tombstones: deleted nodes remain routing hops to preserve
+//!   graph connectivity, while being excluded from returned results.
+//! - Search reuses a generation-stamped `VisitedSet` and heaps via
+//!   [`SearchScratch`] (internal scratch on writes; `thread_local!` on reads)
+//!   while keeping [`HnswIndex`] `Send + Sync`.
 
+use std::cell::RefCell;
 use std::cmp::{Ordering, Reverse};
 use std::collections::{BinaryHeap, HashMap};
 
@@ -118,6 +124,64 @@ impl Ord for Candidate {
     }
 }
 
+/// Generation-stamped visited tracker avoiding per-search allocation and zeroing.
+#[derive(Debug, Default, Clone)]
+struct VisitedSet {
+    marks: Vec<u32>,
+    generation: u32,
+}
+
+impl VisitedSet {
+    /// Prepares the set for a traversal over up to `len` slots in O(1) amortized time.
+    #[inline]
+    fn reset(&mut self, len: usize) {
+        if self.marks.len() < len {
+            self.marks.resize(len, 0);
+        }
+        self.generation = self.generation.wrapping_add(1);
+        if self.generation == 0 {
+            // Generation wrapped around after u32::MAX searches; clear marks safely.
+            self.marks.fill(0);
+            self.generation = 1;
+        }
+    }
+
+    /// Marks `slot` as visited. Returns `true` if it was not yet visited.
+    #[inline]
+    fn visit(&mut self, slot: u32) -> bool {
+        let idx = slot as usize;
+        if self.marks[idx] == self.generation {
+            false
+        } else {
+            self.marks[idx] = self.generation;
+            true
+        }
+    }
+}
+
+/// Reusable scratch buffers for HNSW beam search.
+///
+/// Passing a [`SearchScratch`] to [`HnswIndex::search_with_scratch`] eliminates
+/// per-query heap allocations. [`HnswIndex::search`] automatically reuses a
+/// thread-local instance.
+#[derive(Debug, Default, Clone)]
+pub struct SearchScratch {
+    visited: VisitedSet,
+    candidates: BinaryHeap<Reverse<Candidate>>,
+    results: BinaryHeap<Candidate>,
+}
+
+impl SearchScratch {
+    /// Creates an empty [`SearchScratch`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+thread_local! {
+    static SEARCH_SCRATCH: RefCell<SearchScratch> = RefCell::new(SearchScratch::new());
+}
+
 /// Compact deterministic PRNG (`SplitMix64`) for level sampling.
 #[derive(Debug, Clone, Copy)]
 struct SplitMix64 {
@@ -139,8 +203,7 @@ impl SplitMix64 {
 
     /// Returns a uniform `f64` strictly inside `(0.0, 1.0]`.
     fn next_unit_f64(&mut self) -> f64 {
-        // Use the top 53 bits to match IEEE-754 f64 mantissa precision,
-        // and shift by +1 so the value is never 0.0 (safe for ln()).
+        // Use top 53 bits for IEEE-754 mantissa precision, +1 so value is never 0.0.
         let bits = (self.next_u64() >> 11) + 1;
         (bits as f64) / ((1u64 << 53) as f64)
     }
@@ -155,12 +218,19 @@ pub struct HnswIndex {
     level_mult: f64,
     vectors: Vec<f32>,
     ids: Vec<u64>,
+    deleted: Vec<bool>,
     id_to_slot: HashMap<u64, u32>,
-    /// `neighbors[slot][level]` stores neighbor `u32` slot indices.
-    neighbors: Vec<Vec<Vec<u32>>>,
+    /// Flat contiguous layer-0 neighbor buffer (`ids.len() * m_max0`).
+    layer0: Vec<u32>,
+    /// Number of active edges stored in `layer0` for each slot (`<= m_max0`).
+    layer0_len: Vec<u32>,
+    /// Upper-layer edges (`level >= 1`) indexed as `upper_neighbors[slot][level - 1]`.
+    /// Empty for nodes whose assigned height is 0.
+    upper_neighbors: Vec<Vec<Vec<u32>>>,
     entry_point: Option<u32>,
     max_level: usize,
     rng: SplitMix64,
+    write_scratch: SearchScratch,
 }
 
 impl HnswIndex {
@@ -183,11 +253,15 @@ impl HnswIndex {
             level_mult,
             vectors: Vec::new(),
             ids: Vec::new(),
+            deleted: Vec::new(),
             id_to_slot: HashMap::new(),
-            neighbors: Vec::new(),
+            layer0: Vec::new(),
+            layer0_len: Vec::new(),
+            upper_neighbors: Vec::new(),
             entry_point: None,
             max_level: 0,
             rng: SplitMix64::new(seed),
+            write_scratch: SearchScratch::new(),
         })
     }
 
@@ -209,25 +283,37 @@ impl HnswIndex {
         self.config.metric
     }
 
-    /// Returns the number of vectors stored in this index.
+    /// Returns the number of live (non-deleted) vectors in this index.
     #[inline]
     pub fn len(&self) -> usize {
         self.id_to_slot.len()
     }
 
-    /// Returns `true` if the index contains no vectors.
+    /// Returns `true` if the index contains no live vectors.
     #[inline]
     pub fn is_empty(&self) -> bool {
         self.id_to_slot.is_empty()
     }
 
-    /// Returns `true` if a vector with `id` is present in the index.
+    /// Returns the number of tombstoned (deleted) slots retained in the graph.
+    #[inline]
+    pub fn deleted_count(&self) -> usize {
+        self.ids.len().saturating_sub(self.id_to_slot.len())
+    }
+
+    /// Returns total allocated internal slots (live + deleted tombstones).
+    #[inline]
+    pub fn total_slots(&self) -> usize {
+        self.ids.len()
+    }
+
+    /// Returns `true` if a live vector with `id` is present in the index.
     #[inline]
     pub fn contains(&self, id: u64) -> bool {
         self.id_to_slot.contains_key(&id)
     }
 
-    /// Returns the stored vector slice for `id`, or `None` if not present.
+    /// Returns the stored vector slice for a live `id`, or `None` if missing/deleted.
     pub fn get(&self, id: u64) -> Option<&[f32]> {
         let &slot = self.id_to_slot.get(&id)?;
         Some(self.vector_slice(slot))
@@ -239,10 +325,24 @@ impl HnswIndex {
         self.max_level
     }
 
+    /// Marks the live vector with `id` as deleted (tombstone).
+    ///
+    /// Deleted nodes stay in the graph as routing hops to preserve connectivity,
+    /// but are never returned by search and their ID may be re-inserted later.
+    /// Returns `true` if a live vector was deleted, or `false` if not found.
+    pub fn delete(&mut self, id: u64) -> bool {
+        if let Some(slot) = self.id_to_slot.remove(&id) {
+            self.deleted[slot as usize] = true;
+            true
+        } else {
+            false
+        }
+    }
+
     /// Inserts a vector into the HNSW graph under `id`.
     ///
     /// Rejects dimension mismatches, non-finite values (`NaN`/`inf`), and
-    /// duplicate IDs.
+    /// duplicate *live* IDs. Previously deleted IDs may be re-inserted.
     pub fn insert(&mut self, id: u64, vector: &[f32]) -> Result<(), VecDbError> {
         validate_vector(vector, self.config.dim)?;
         if self.id_to_slot.contains_key(&id) {
@@ -253,14 +353,28 @@ impl HnswIndex {
 
         self.vectors.extend_from_slice(vector);
         self.ids.push(id);
+        self.deleted.push(false);
         self.id_to_slot.insert(id, new_slot);
-        self.neighbors.push(vec![Vec::new(); level + 1]);
+        self.layer0
+            .resize(self.layer0.len() + self.m_max0, u32::MAX);
+        self.layer0_len.push(0);
+        if level == 0 {
+            self.upper_neighbors.push(Vec::new());
+        } else {
+            self.upper_neighbors.push(vec![Vec::new(); level]);
+        }
 
+        // First node ever, or all previous nodes were tombstones: promote immediately.
         let Some(mut curr_ep) = self.entry_point else {
             self.entry_point = Some(new_slot);
             self.max_level = level;
             return Ok(());
         };
+        if self.id_to_slot.len() == 1 {
+            self.entry_point = Some(new_slot);
+            self.max_level = level;
+            return Ok(());
+        }
 
         let top_level = self.max_level;
         // Phase 1: greedy descent from top_level down to (level + 1).
@@ -268,31 +382,30 @@ impl HnswIndex {
             curr_ep = self.greedy_search_layer(vector, curr_ep, lc).slot;
         }
 
-        // Phase 2: beam search and bi-directional linking on layers min(level, top_level)..=0.
+        // Phase 2: beam search and bi-directional heuristic linking.
+        let mut scratch = std::mem::take(&mut self.write_scratch);
         let connect_top = level.min(top_level);
         for lc in (0..=connect_top).rev() {
-            let candidates = self.search_layer(vector, curr_ep, self.config.ef_construction, lc);
+            let candidates = self.search_layer(
+                vector,
+                curr_ep,
+                self.config.ef_construction,
+                lc,
+                &mut scratch,
+            );
             if let Some(best) = candidates.first() {
                 curr_ep = best.slot;
             }
             let max_m = if lc == 0 { self.m_max0 } else { self.m_max };
-            let selected = select_neighbors_simple(&candidates, max_m);
+            let selected = self.select_neighbors_heuristic(&candidates, max_m);
 
-            self.neighbors[new_slot as usize][lc] = selected.clone();
+            self.set_neighbors_at(new_slot, lc, &selected);
 
             for nb in selected {
-                let needs_prune = {
-                    let nb_edges = &mut self.neighbors[nb as usize][lc];
-                    if !nb_edges.contains(&new_slot) {
-                        nb_edges.push(new_slot);
-                    }
-                    nb_edges.len() > max_m
-                };
-                if needs_prune {
-                    self.prune_neighbors_simple(nb, lc, max_m);
-                }
+                self.add_reverse_edge(nb, new_slot, lc, max_m);
             }
         }
+        self.write_scratch = scratch;
 
         if level > self.max_level {
             self.entry_point = Some(new_slot);
@@ -302,19 +415,33 @@ impl HnswIndex {
         Ok(())
     }
 
-    /// Searches for up to `k` approximate nearest neighbors using the
-    /// configured default `ef_search`.
+    /// Searches for up to `k` approximate nearest live neighbors using the
+    /// configured default `ef_search` and a thread-local [`SearchScratch`].
     pub fn search(&self, query: &[f32], k: usize) -> Result<Vec<SearchResult>, VecDbError> {
         self.search_with_ef(query, k, self.config.ef_search)
     }
 
-    /// Searches for up to `k` approximate nearest neighbors with an explicit
-    /// `ef_search` beam width (`ef = ef_search.max(k)`).
+    /// Searches for up to `k` approximate nearest live neighbors with an explicit
+    /// `ef_search` beam width (`ef = ef_search.max(k)`) and a thread-local scratch.
     pub fn search_with_ef(
         &self,
         query: &[f32],
         k: usize,
         ef_search: usize,
+    ) -> Result<Vec<SearchResult>, VecDbError> {
+        SEARCH_SCRATCH.with(|cell| {
+            let mut scratch = cell.borrow_mut();
+            self.search_with_scratch(query, k, ef_search, &mut scratch)
+        })
+    }
+
+    /// Searches using caller-owned [`SearchScratch`] buffers (zero allocations after warmup).
+    pub fn search_with_scratch(
+        &self,
+        query: &[f32],
+        k: usize,
+        ef_search: usize,
+        scratch: &mut SearchScratch,
     ) -> Result<Vec<SearchResult>, VecDbError> {
         if ef_search == 0 {
             return Err(VecDbError::InvalidConfig {
@@ -323,7 +450,7 @@ impl HnswIndex {
             });
         }
         validate_vector(query, self.config.dim)?;
-        if k == 0 {
+        if k == 0 || self.is_empty() {
             return Ok(Vec::new());
         }
         let Some(mut curr_ep) = self.entry_point else {
@@ -335,7 +462,7 @@ impl HnswIndex {
         }
 
         let ef = ef_search.max(k);
-        let candidates = self.search_layer(query, curr_ep, ef, 0);
+        let candidates = self.search_layer(query, curr_ep, ef, 0, scratch);
 
         let mut results: Vec<SearchResult> = candidates
             .into_iter()
@@ -367,6 +494,75 @@ impl HnswIndex {
             .distance_unchecked(query, self.vector_slice(slot))
     }
 
+    #[inline]
+    fn neighbors_at(&self, slot: u32, level: usize) -> &[u32] {
+        let idx = slot as usize;
+        if level == 0 {
+            let start = idx * self.m_max0;
+            let len = self.layer0_len[idx] as usize;
+            &self.layer0[start..start + len]
+        } else {
+            &self.upper_neighbors[idx][level - 1]
+        }
+    }
+
+    #[inline]
+    fn set_neighbors_at(&mut self, slot: u32, level: usize, edges: &[u32]) {
+        let idx = slot as usize;
+        if level == 0 {
+            let start = idx * self.m_max0;
+            debug_assert!(edges.len() <= self.m_max0);
+            self.layer0[start..start + edges.len()].copy_from_slice(edges);
+            self.layer0_len[idx] = edges.len() as u32;
+        } else {
+            let target = &mut self.upper_neighbors[idx][level - 1];
+            target.clear();
+            target.extend_from_slice(edges);
+        }
+    }
+
+    fn add_reverse_edge(&mut self, node: u32, new_slot: u32, level: usize, max_m: usize) {
+        let existing = self.neighbors_at(node, level);
+        if existing.contains(&new_slot) {
+            return;
+        }
+        if existing.len() < max_m {
+            let idx = node as usize;
+            if level == 0 {
+                let len = self.layer0_len[idx] as usize;
+                self.layer0[idx * self.m_max0 + len] = new_slot;
+                self.layer0_len[idx] = (len + 1) as u32;
+            } else {
+                self.upper_neighbors[idx][level - 1].push(new_slot);
+            }
+            return;
+        }
+
+        // Adjacency list is full: score existing edges + new_slot relative to `node`
+        // and prune via Algorithm 4 heuristic selection.
+        let node_vec = self.vector_slice(node);
+        let mut scored: Vec<Candidate> = Vec::with_capacity(existing.len() + 1);
+        for &nb in existing {
+            scored.push(Candidate {
+                distance: self
+                    .config
+                    .metric
+                    .distance_unchecked(node_vec, self.vector_slice(nb)),
+                slot: nb,
+            });
+        }
+        scored.push(Candidate {
+            distance: self
+                .config
+                .metric
+                .distance_unchecked(node_vec, self.vector_slice(new_slot)),
+            slot: new_slot,
+        });
+        scored.sort_unstable();
+        let pruned = self.select_neighbors_heuristic(&scored, max_m);
+        self.set_neighbors_at(node, level, &pruned);
+    }
+
     fn sample_level(&mut self) -> usize {
         let u = self.rng.next_unit_f64();
         let raw = (-u.ln() * self.level_mult).floor();
@@ -381,7 +577,7 @@ impl HnswIndex {
 
         loop {
             let mut improved = false;
-            for &nb in &self.neighbors[best.slot as usize][level] {
+            for &nb in self.neighbors_at(best.slot, level) {
                 let d = self.dist_to_slot(query, nb);
                 if d < best.distance {
                     best = Candidate {
@@ -399,78 +595,105 @@ impl HnswIndex {
         best
     }
 
-    /// Algorithm 2 from the HNSW paper: beam search on a single layer.
-    fn search_layer(&self, query: &[f32], entry: u32, ef: usize, level: usize) -> Vec<Candidate> {
-        let mut visited = vec![false; self.ids.len()];
-        visited[entry as usize] = true;
+    /// Algorithm 2 beam search on a single layer, reusing `scratch`.
+    ///
+    /// Deleted nodes are still traversed through `candidates` to preserve
+    /// graph connectivity, but are never added to `results`.
+    fn search_layer(
+        &self,
+        query: &[f32],
+        entry: u32,
+        ef: usize,
+        level: usize,
+        scratch: &mut SearchScratch,
+    ) -> Vec<Candidate> {
+        scratch.visited.reset(self.ids.len());
+        scratch.candidates.clear();
+        scratch.results.clear();
 
+        scratch.visited.visit(entry);
         let entry_cand = Candidate {
             distance: self.dist_to_slot(query, entry),
             slot: entry,
         };
+        scratch.candidates.push(Reverse(entry_cand));
+        if !self.deleted[entry as usize] {
+            scratch.results.push(entry_cand);
+        }
 
-        let mut candidates: BinaryHeap<Reverse<Candidate>> = BinaryHeap::new();
-        let mut results: BinaryHeap<Candidate> = BinaryHeap::new();
-        candidates.push(Reverse(entry_cand));
-        results.push(entry_cand);
-
-        while let Some(Reverse(curr)) = candidates.pop() {
-            let worst_dist = results.peek().map_or(f32::INFINITY, |w| w.distance);
-            if curr.distance > worst_dist && results.len() >= ef {
+        while let Some(Reverse(curr)) = scratch.candidates.pop() {
+            let worst_dist = scratch.results.peek().map_or(f32::INFINITY, |w| w.distance);
+            if curr.distance > worst_dist && scratch.results.len() >= ef {
                 break;
             }
 
-            for &nb in &self.neighbors[curr.slot as usize][level] {
-                let nb_idx = nb as usize;
-                if visited[nb_idx] {
+            for &nb in self.neighbors_at(curr.slot, level) {
+                if !scratch.visited.visit(nb) {
                     continue;
                 }
-                visited[nb_idx] = true;
 
                 let d = self.dist_to_slot(query, nb);
-                let worst_dist = results.peek().map_or(f32::INFINITY, |w| w.distance);
-                if results.len() < ef || d < worst_dist {
+                let worst_dist = scratch.results.peek().map_or(f32::INFINITY, |w| w.distance);
+                let is_deleted = self.deleted[nb as usize];
+                if scratch.results.len() < ef || d < worst_dist {
                     let cand = Candidate {
                         distance: d,
                         slot: nb,
                     };
-                    candidates.push(Reverse(cand));
-                    results.push(cand);
-                    if results.len() > ef {
-                        results.pop();
+                    scratch.candidates.push(Reverse(cand));
+                    if !is_deleted {
+                        scratch.results.push(cand);
+                        if scratch.results.len() > ef {
+                            scratch.results.pop();
+                        }
                     }
                 }
             }
         }
 
-        let mut sorted: Vec<Candidate> = results.into_vec();
+        let mut sorted: Vec<Candidate> = scratch.results.iter().copied().collect();
         sorted.sort_unstable();
         sorted
     }
 
-    /// Shrinks `node`'s adjacency list at `level` to the `max_m` closest neighbors.
-    fn prune_neighbors_simple(&mut self, node: u32, level: usize, max_m: usize) {
-        let node_vec = self.vector_slice(node);
-        let mut scored: Vec<Candidate> = self.neighbors[node as usize][level]
-            .iter()
-            .map(|&nb| Candidate {
-                distance: self
+    /// Algorithm 4 heuristic neighbor selection with `keep_pruned_connections = true`.
+    ///
+    /// Expects `candidates` sorted ascending by distance to the base vector.
+    fn select_neighbors_heuristic(&self, candidates: &[Candidate], max_m: usize) -> Vec<u32> {
+        let mut selected: Vec<u32> = Vec::with_capacity(max_m.min(candidates.len()));
+        let mut discarded: Vec<u32> = Vec::new();
+
+        for cand in candidates {
+            if selected.len() >= max_m {
+                break;
+            }
+            let cand_vec = self.vector_slice(cand.slot);
+            let mut closer_to_existing = false;
+            for &sel in &selected {
+                let d_existing = self
                     .config
                     .metric
-                    .distance_unchecked(node_vec, self.vector_slice(nb)),
-                slot: nb,
-            })
-            .collect();
-        scored.sort_unstable();
-        self.neighbors[node as usize][level] = select_neighbors_simple(&scored, max_m);
-    }
-}
+                    .distance_unchecked(cand_vec, self.vector_slice(sel));
+                if d_existing < cand.distance {
+                    closer_to_existing = true;
+                    break;
+                }
+            }
+            if closer_to_existing {
+                discarded.push(cand.slot);
+            } else {
+                selected.push(cand.slot);
+            }
+        }
 
-/// Algorithm 3 from the HNSW paper: selects up to `max_m` closest candidates.
-/// Expects `candidates` to be sorted by ascending distance.
-#[inline]
-fn select_neighbors_simple(candidates: &[Candidate], max_m: usize) -> Vec<u32> {
-    candidates.iter().take(max_m).map(|c| c.slot).collect()
+        // keep_pruned_connections = true: fill remaining slots with closest discarded nodes.
+        if selected.len() < max_m {
+            let remaining = max_m - selected.len();
+            selected.extend(discarded.into_iter().take(remaining));
+        }
+
+        selected
+    }
 }
 
 #[cfg(test)]
@@ -522,6 +745,8 @@ mod tests {
         assert_eq!(index.config().m, 16);
         assert!(index.is_empty());
         assert_eq!(index.len(), 0);
+        assert_eq!(index.deleted_count(), 0);
+        assert_eq!(index.total_slots(), 0);
         assert_eq!(index.max_level(), 0);
         assert!(!index.contains(1));
         assert_eq!(index.get(1), None);
@@ -531,6 +756,7 @@ mod tests {
         index.insert(7, &[1.0, 2.0, 3.0]).unwrap();
         assert!(!index.is_empty());
         assert_eq!(index.len(), 1);
+        assert_eq!(index.total_slots(), 1);
         assert!(index.contains(7));
         assert_eq!(index.get(7), Some(&[1.0, 2.0, 3.0][..]));
 
@@ -585,15 +811,102 @@ mod tests {
     }
 
     #[test]
+    fn delete_missing_double_delete_entry_point_and_reinsert() {
+        let mut index =
+            HnswIndex::with_seed(HnswConfig::new(2, DistanceMetric::L2, 4, 16, 16), 3).unwrap();
+        assert!(!index.delete(123));
+
+        for id in 0..20u64 {
+            index.insert(id, &[id as f32, (id % 3) as f32]).unwrap();
+        }
+        let ep_slot = index.entry_point.unwrap();
+        let ep_id = index.ids[ep_slot as usize];
+
+        assert!(index.delete(ep_id));
+        assert!(!index.delete(ep_id));
+        assert_eq!(index.len(), 19);
+        assert_eq!(index.deleted_count(), 1);
+        assert_eq!(index.total_slots(), 20);
+        assert!(!index.contains(ep_id));
+        assert_eq!(index.get(ep_id), None);
+
+        // Deleted entry point must never appear in search results.
+        let hits = index
+            .search(&[ep_id as f32, (ep_id % 3) as f32], 20)
+            .unwrap();
+        assert_eq!(hits.len(), 19);
+        assert!(hits.iter().all(|r| r.id != ep_id));
+
+        // Re-inserting deleted ID works and makes it searchable again.
+        index.insert(ep_id, &[100.0, 100.0]).unwrap();
+        assert_eq!(index.len(), 20);
+        assert_eq!(index.deleted_count(), 1);
+        let top = index.search(&[100.0, 100.0], 1).unwrap();
+        assert_eq!(top[0].id, ep_id);
+        assert_eq!(top[0].distance, 0.0);
+    }
+
+    #[test]
+    fn delete_all_vectors_then_reinsert() {
+        let mut index = HnswIndex::new(HnswConfig::new(2, DistanceMetric::L2, 4, 16, 16)).unwrap();
+        index.insert(1, &[0.0, 0.0]).unwrap();
+        index.insert(2, &[1.0, 1.0]).unwrap();
+        assert!(index.delete(1));
+        assert!(index.delete(2));
+        assert!(index.is_empty());
+        assert_eq!(index.deleted_count(), 2);
+        assert_eq!(index.search(&[0.0, 0.0], 5).unwrap(), vec![]);
+
+        // Inserting into an all-tombstone index promotes the new vector to entry point.
+        index.insert(3, &[5.0, 5.0]).unwrap();
+        assert_eq!(index.len(), 1);
+        let hits = index.search(&[5.0, 5.0], 5).unwrap();
+        assert_eq!(
+            hits,
+            vec![SearchResult {
+                id: 3,
+                distance: 0.0
+            }]
+        );
+    }
+
+    #[test]
+    fn visited_set_handles_generation_wraparound() {
+        let mut visited = VisitedSet {
+            marks: vec![u32::MAX; 4],
+            generation: u32::MAX,
+        };
+        visited.reset(4);
+        assert_eq!(visited.generation, 1);
+        assert!(visited.visit(0));
+        assert!(!visited.visit(0));
+        assert!(visited.visit(3));
+    }
+
+    #[test]
+    fn search_with_scratch_matches_default_search() {
+        let mut index =
+            HnswIndex::with_seed(HnswConfig::new(4, DistanceMetric::L2, 8, 32, 32), 11).unwrap();
+        let mut rng = SplitMix64::new(77);
+        for id in 0..50u64 {
+            let v: Vec<f32> = (0..4).map(|_| rng.next_unit_f64() as f32).collect();
+            index.insert(id, &v).unwrap();
+        }
+        let q = [0.5, 0.5, 0.5, 0.5];
+        let mut scratch = SearchScratch::new();
+        let a = index.search(&q, 10).unwrap();
+        let b = index.search_with_scratch(&q, 10, 32, &mut scratch).unwrap();
+        assert_eq!(a, b);
+    }
+
+    #[test]
     fn k_larger_than_ef_search_and_larger_than_len() {
         let mut index = HnswIndex::new(HnswConfig::new(2, DistanceMetric::L2, 4, 16, 2)).unwrap();
         for i in 0..10u64 {
             index.insert(i, &[i as f32, 0.0]).unwrap();
         }
-        // k (8) > ef_search (2): effective ef is 8, returns 8 results.
         let hits = index.search(&[0.0, 0.0], 8).unwrap();
         assert_eq!(hits.len(), 8);
-        // k (20) > len (10): returns all 10 results.
         let all = index.search(&[0.0, 0.0], 20).unwrap();
         assert_eq!(all.len(), 10);
     }
@@ -622,6 +935,34 @@ mod tests {
     }
 
     #[test]
+    fn heuristic_prefers_diverse_directions_over_cluster() {
+        // Place node 0 at origin, nodes 1 & 2 tightly clustered at +x, node 3 at -x.
+        let mut index = HnswIndex::new(HnswConfig::new(2, DistanceMetric::L2, 2, 16, 16)).unwrap();
+        index.insert(0, &[0.0, 0.0]).unwrap();
+        index.insert(1, &[1.0, 0.0]).unwrap();
+        index.insert(2, &[1.05, 0.0]).unwrap(); // very close to node 1
+        index.insert(3, &[-1.5, 0.0]).unwrap(); // farther than 2, but opposite direction
+
+        let cands = vec![
+            Candidate {
+                distance: 1.0,
+                slot: 1,
+            },
+            Candidate {
+                distance: 1.1025,
+                slot: 2,
+            },
+            Candidate {
+                distance: 2.25,
+                slot: 3,
+            },
+        ];
+        let picked = index.select_neighbors_heuristic(&cands, 2);
+        // Heuristic picks slot 1, discards slot 2 (closer to 1 than to 0), and picks slot 3.
+        assert_eq!(picked, vec![1, 3]);
+    }
+
+    #[test]
     fn level_sampling_is_deterministic_for_same_seed() {
         let mut a = HnswIndex::with_seed(default_config(2, DistanceMetric::L2), 42).unwrap();
         let mut b = HnswIndex::with_seed(default_config(2, DistanceMetric::L2), 42).unwrap();
@@ -641,10 +982,15 @@ mod tests {
             let v: Vec<f32> = (0..4).map(|_| rng.next_unit_f64() as f32).collect();
             index.insert(id, &v).unwrap();
         }
-        for node_layers in &index.neighbors {
-            for (level, edges) in node_layers.iter().enumerate() {
-                let limit = if level == 0 { m * 2 } else { m };
-                assert!(edges.len() <= limit);
+        for slot in 0..index.total_slots() as u32 {
+            let l0 = index.neighbors_at(slot, 0);
+            assert!(l0.len() <= m * 2);
+            let unique_l0: HashSet<u32> = l0.iter().copied().collect();
+            assert_eq!(unique_l0.len(), l0.len());
+
+            for level in 1..=index.upper_neighbors[slot as usize].len() {
+                let edges = index.neighbors_at(slot, level);
+                assert!(edges.len() <= m);
                 let unique: HashSet<u32> = edges.iter().copied().collect();
                 assert_eq!(unique.len(), edges.len());
             }
@@ -688,7 +1034,6 @@ mod tests {
                 prop_assert!(ord.is_le());
             }
 
-            // Self-search should return distance 0.0.
             let target = index.get(0).unwrap().to_vec();
             let self_hit = index.search(&target, 1).unwrap();
             prop_assert_eq!(self_hit.len(), 1);

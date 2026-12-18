@@ -15,4 +15,4 @@ pub mod hnsw;
 pub use distance::{validate_vector, DistanceMetric};
 pub use error::VecDbError;
 pub use flat::{FlatIndex, SearchResult};
-pub use hnsw::{HnswConfig, HnswIndex};
+pub use hnsw::{HnswConfig, HnswIndex, SearchScratch};
