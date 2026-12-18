@@ -1,15 +1,15 @@
-//! CLI benchmark runner for `vecdb-hnsw` invoked by `bench/compare.py`.
-//!
-//! Reads raw little-endian `train.f32`, `test.f32`, and `neighbors.u32` files,
-//! measures RSS before load, before build, after build, and process peak,
-//! builds an `HnswIndex`, sweeps `ef_search` values, and prints JSON metrics.
+//! CLI benchmark runner for `vecdb-hnsw` supporting single- and multi-threaded
+//! `ef_search` sweeps, CPU affinity pinning (Windows), fresh-process RSS metrics,
+//! and structured JSON output consumed by `bench/python/run_level_a.py` and
+//! `bench/compare.py`.
 
-use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
+use std::thread;
 use std::time::Instant;
 
 use serde::Serialize;
+use vecdb_bench::{compute_recall, percentile_sorted};
 use vecdb_hnsw::{DistanceMetric, HnswConfig, HnswIndex, SearchScratch};
 
 #[derive(Serialize)]
@@ -31,6 +31,7 @@ struct BenchOutput {
     k: usize,
     m: usize,
     ef_construction: usize,
+    threads: usize,
     build_time_s: f64,
     rss_before_load_mb: f64,
     rss_before_build_mb: f64,
@@ -119,6 +120,20 @@ fn process_memory_mb() -> (f64, f64) {
     (0.0, 0.0)
 }
 
+#[cfg(windows)]
+fn set_process_affinity(mask: usize) {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcess() -> isize;
+        fn SetProcessAffinityMask(process: isize, mask: usize) -> i32;
+    }
+    // SAFETY: GetCurrentProcess returns a valid pseudo-handle; failure is non-fatal.
+    let _ = unsafe { SetProcessAffinityMask(GetCurrentProcess(), mask) };
+}
+
+#[cfg(not(windows))]
+fn set_process_affinity(_mask: usize) {}
+
 fn read_f32_file(path: &PathBuf) -> Vec<f32> {
     let bytes = fs::read(path).expect("failed to read f32 file");
     assert_eq!(bytes.len() % 4, 0, "f32 file length not multiple of 4");
@@ -143,19 +158,120 @@ fn read_u32_file(path: &PathBuf) -> Vec<u32> {
         .collect()
 }
 
-fn percentile(sorted: &[f64], p: f64) -> f64 {
-    if sorted.is_empty() {
-        return 0.0;
-    }
-    let idx = ((sorted.len() as f64 - 1.0) * p).round() as usize;
-    sorted[idx.min(sorted.len() - 1)]
-}
-
 fn parse_arg(args: &[String], flag: &str) -> String {
     args.windows(2)
         .find(|w| w[0] == flag)
         .map(|w| w[1].clone())
         .unwrap_or_else(|| panic!("missing required flag {flag}"))
+}
+
+fn parse_opt_arg(args: &[String], flag: &str) -> Option<String> {
+    args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_queries_single(
+    index: &HnswIndex,
+    test: &[f32],
+    gt: &[u32],
+    q: usize,
+    dim: usize,
+    k: usize,
+    ef: usize,
+    scratch: &mut SearchScratch,
+) -> SweepPoint {
+    let mut latencies_ms = Vec::with_capacity(q);
+    let mut total_recall = 0.0f64;
+    let mut pred_ids = Vec::with_capacity(k);
+
+    let total_start = Instant::now();
+    for qi in 0..q {
+        let q_vec = &test[qi * dim..(qi + 1) * dim];
+        let t0 = Instant::now();
+        let hits = index
+            .search_with_scratch(q_vec, k, ef, scratch)
+            .expect("search failed");
+        latencies_ms.push(t0.elapsed().as_secs_f64() * 1_000.0);
+
+        pred_ids.clear();
+        pred_ids.extend(hits.iter().map(|h| h.id));
+        total_recall += compute_recall(&pred_ids, &gt[qi * k..(qi + 1) * k], k);
+    }
+    let total_s = total_start.elapsed().as_secs_f64();
+
+    latencies_ms.sort_by(f64::total_cmp);
+    SweepPoint {
+        ef_search: ef,
+        recall: total_recall / (q as f64),
+        qps: (q as f64) / total_s,
+        p50_ms: percentile_sorted(&latencies_ms, 0.50),
+        p95_ms: percentile_sorted(&latencies_ms, 0.95),
+        p99_ms: percentile_sorted(&latencies_ms, 0.99),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_queries_parallel(
+    index: &HnswIndex,
+    test: &[f32],
+    gt: &[u32],
+    q: usize,
+    dim: usize,
+    k: usize,
+    ef: usize,
+    threads: usize,
+) -> SweepPoint {
+    let chunk = q.div_ceil(threads);
+    let total_start = Instant::now();
+    let results: Vec<(f64, Vec<f64>)> = thread::scope(|s| {
+        let mut handles = Vec::with_capacity(threads);
+        for tid in 0..threads {
+            let start = tid * chunk;
+            let end = (start + chunk).min(q);
+            if start >= end {
+                continue;
+            }
+            handles.push(s.spawn(move || {
+                let mut scratch = SearchScratch::new();
+                let mut lats = Vec::with_capacity(end - start);
+                let mut pred_ids = Vec::with_capacity(k);
+                let mut sum_recall = 0.0f64;
+                for qi in start..end {
+                    let q_vec = &test[qi * dim..(qi + 1) * dim];
+                    let t0 = Instant::now();
+                    let hits = index
+                        .search_with_scratch(q_vec, k, ef, &mut scratch)
+                        .expect("search failed");
+                    lats.push(t0.elapsed().as_secs_f64() * 1_000.0);
+                    pred_ids.clear();
+                    pred_ids.extend(hits.iter().map(|h| h.id));
+                    sum_recall += compute_recall(&pred_ids, &gt[qi * k..(qi + 1) * k], k);
+                }
+                (sum_recall, lats)
+            }));
+        }
+        handles
+            .into_iter()
+            .map(|h| h.join().expect("worker panicked"))
+            .collect()
+    });
+    let total_s = total_start.elapsed().as_secs_f64();
+
+    let mut total_recall = 0.0f64;
+    let mut all_lats = Vec::with_capacity(q);
+    for (r, lats) in results {
+        total_recall += r;
+        all_lats.extend(lats);
+    }
+    all_lats.sort_by(f64::total_cmp);
+    SweepPoint {
+        ef_search: ef,
+        recall: total_recall / (q as f64),
+        qps: (q as f64) / total_s,
+        p50_ms: percentile_sorted(&all_lats, 0.50),
+        p95_ms: percentile_sorted(&all_lats, 0.95),
+        p99_ms: percentile_sorted(&all_lats, 0.99),
+    }
 }
 
 fn main() {
@@ -167,10 +283,20 @@ fn main() {
     let k: usize = parse_arg(&args, "--k").parse().expect("valid --k");
     let m: usize = parse_arg(&args, "--m").parse().expect("valid --m");
     let efc: usize = parse_arg(&args, "--efc").parse().expect("valid --efc");
+    let threads: usize = parse_opt_arg(&args, "--threads")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1)
+        .max(1);
     let ef_list: Vec<usize> = parse_arg(&args, "--ef-list")
         .split(',')
         .map(|s| s.parse().expect("valid ef value"))
         .collect();
+
+    if let Some(mask_str) = parse_opt_arg(&args, "--affinity-mask") {
+        let stripped = mask_str.trim_start_matches("0x").trim_start_matches("0X");
+        let mask = usize::from_str_radix(stripped, 16).expect("valid hex affinity mask");
+        set_process_affinity(mask);
+    }
 
     let (rss_before_load_mb, _) = process_memory_mb();
 
@@ -198,43 +324,26 @@ fn main() {
     let (rss_after_build_mb, _) = process_memory_mb();
 
     let mut scratch = SearchScratch::new();
-    let mut sweep = Vec::with_capacity(ef_list.len());
-
     // Warmup query pass.
     if q > 0 {
-        let _ = index.search_with_scratch(&test[..dim], k, first_ef, &mut scratch);
+        for qi in 0..q.min(100) {
+            let _ = index.search_with_scratch(
+                &test[qi * dim..(qi + 1) * dim],
+                k,
+                first_ef,
+                &mut scratch,
+            );
+        }
     }
 
+    let mut sweep = Vec::with_capacity(ef_list.len());
     for ef in ef_list {
-        let mut latencies_ms = Vec::with_capacity(q);
-        let mut total_hits = 0usize;
-
-        let total_start = Instant::now();
-        for qi in 0..q {
-            let q_vec = &test[qi * dim..(qi + 1) * dim];
-            let t0 = Instant::now();
-            let hits = index
-                .search_with_scratch(q_vec, k, ef, &mut scratch)
-                .expect("search failed");
-            latencies_ms.push(t0.elapsed().as_secs_f64() * 1_000.0);
-
-            let truth: HashSet<u64> = gt[qi * k..(qi + 1) * k]
-                .iter()
-                .map(|&id| id as u64)
-                .collect();
-            total_hits += hits.iter().filter(|h| truth.contains(&h.id)).count();
-        }
-        let total_s = total_start.elapsed().as_secs_f64();
-
-        latencies_ms.sort_by(f64::total_cmp);
-        sweep.push(SweepPoint {
-            ef_search: ef,
-            recall: (total_hits as f64) / ((q * k) as f64),
-            qps: (q as f64) / total_s,
-            p50_ms: percentile(&latencies_ms, 0.50),
-            p95_ms: percentile(&latencies_ms, 0.95),
-            p99_ms: percentile(&latencies_ms, 0.99),
-        });
+        let pt = if threads == 1 {
+            run_queries_single(&index, &test, &gt, q, dim, k, ef, &mut scratch)
+        } else {
+            run_queries_parallel(&index, &test, &gt, q, dim, k, ef, threads)
+        };
+        sweep.push(pt);
     }
 
     let (_, peak_rss_mb) = process_memory_mb();
@@ -248,6 +357,7 @@ fn main() {
         k,
         m,
         ef_construction: efc,
+        threads,
         build_time_s,
         rss_before_load_mb,
         rss_before_build_mb,
