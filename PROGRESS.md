@@ -14,9 +14,13 @@ _Last updated: 2026-12-18 by Antigravity_
 - [x] M2: Add `VecDbError::InvalidConfig` variant (commit `108db4e`, 2026-12-18)
 - [x] M2: Implement `HnswConfig` and `HnswIndex` (contiguous `Vec<f32>`, `u32` graph edges, simple neighbor selection Algorithm 3) with unit + `proptest` tests (commit `a9c238c`, 2026-12-18)
 - [x] M2: Add recall@10 integration tests (`L2`: **1.0000**, `Cosine`: **1.0000** vs `FlatIndex` at `n=1000, d=32, M=16, efc=200, efs=128`) and `Arc<RwLock<HnswIndex>>` concurrency test; **98.82%** line coverage on `vecdb-hnsw` (`distance.rs` 99.37%, `flat.rs` 98.94%, `hnsw.rs` 98.55%) (commit `cdd8331`, 2026-12-18)
+- [x] M3: Write `docs/M3_REQUIREMENTS.md` and record ADR-013..ADR-015 (heuristic selection with `keep_pruned_connections`, flat layer-0 buffer, generation-stamped `VisitedSet`) (commit `9ca80cc`, 2026-12-18)
+- [x] M3: Implement Algorithm 4 heuristic selection, tombstone deletion (`delete`, `deleted_count`, `total_slots`, entry-point & all-deleted edge cases), flat contiguous `layer0` buffer, and `SearchScratch`/`VisitedSet` (commit `c844850`, 2026-12-18)
+- [x] M3: Add 50%-tombstone (`recall@10 = 1.0000`, 0 deleted IDs returned) and clustered dataset (`recall@10 = 1.0000`) integration tests; **98.99%** line coverage on `vecdb-hnsw` (`distance.rs` 99.37%, `flat.rs` 98.94%, `hnsw.rs` 98.92%) (commit `5794635`, 2026-12-18)
+- [x] M3: Add `vecdb-bench` criterion harness (`n=5000, d=64, k=10, M=16, efc=128` L2 release): `flat_exact` **422.6 µs**, `hnsw_ef32_scratch` **76.1 µs** (5.6x faster), `hnsw_ef64_scratch` **115.6 µs** (3.7x), `hnsw_ef128_scratch` **200.1 µs** (2.1x) (commit `766ab3a`, 2026-12-18)
 
 ## In Progress (currently working on)
-- [ ] M3 — HNSW heuristic neighbor selection, tombstones, flat layer-0 buffer, reused `VisitedSet`, and `criterion` micro-benchmarks (`docs/M3_REQUIREMENTS.md`, ADR-013..ADR-015, implementation, tests, bench, `v0.3.0`).
+- (None — M3 released and tagged `v0.3.0`; awaiting start of M4.)
 
 ## To Do
 - [ ] M4: Persistence (`crates/storage`): WAL format + fsync + replay, periodic snapshots, crash-recovery tests with truncated logs, 80%+ coverage; tag `v0.4.0`

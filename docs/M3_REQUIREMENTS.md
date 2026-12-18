@@ -8,13 +8,13 @@ Upgrade `HnswIndex` with heuristic neighbor selection (Algorithm 4 with
 micro-benchmarks in `bench/`.
 
 ## Acceptance Criteria
-- [ ] **Heuristic neighbor selection (Algorithm 4):**
+- [x] **Heuristic neighbor selection (Algorithm 4):**
   - Diverse selection keeps candidate `e` when `dist(e, base) <= dist(e, r)` for
     all already-selected neighbors `r`.
   - `keep_pruned_connections = true` fills remaining slots up to `max_m` from
     discarded candidates in ascending distance order.
   - Applied during both insertion linking and reverse-edge pruning.
-- [ ] **Tombstone deletion:**
+- [x] **Tombstone deletion:**
   - `delete(&mut self, id: u64) -> bool` marks the slot as deleted and removes
     `id` from `id_to_slot` (returns `false` if missing or already deleted).
   - `deleted_count(&self) -> usize` and `total_slots(&self) -> usize` expose
@@ -23,7 +23,7 @@ micro-benchmarks in `bench/`.
     preserved, but are never included in `results` (both search and insert).
   - Handles deleting the entry point, deleting every vector, and re-inserting
     a previously deleted ID.
-- [ ] **Performance pass:**
+- [x] **Performance pass:**
   - Layer-0 adjacency lists stored in one contiguous `Vec<u32>` buffer (stride
     `m_max0`) + `layer0_len: Vec<u32>` (eliminates per-node heap allocations).
   - Upper layers (`>= 1`) stored in `upper_neighbors` (empty `Vec` for layer-0
@@ -33,12 +33,13 @@ micro-benchmarks in `bench/`.
   - `HnswIndex` stays `Send + Sync`: writes reuse an internal `write_scratch`,
     reads reuse a `thread_local!` `RefCell<SearchScratch>` (or caller-passed
     scratch via `search_with_scratch`).
-- [ ] Zero `unwrap()` calls in production library code.
-- [ ] Tests cover: delete missing/double-delete, delete entry point, delete all
-      vectors + re-insert, heavy tombstone recall (50% deleted, recall@10 >= 0.95),
-      clustered dataset recall@10 >= 0.95 with heuristic selection, `VisitedSet`
+- [x] Zero `unwrap()` calls in production library code.
+- [x] Tests cover: delete missing/double-delete, delete entry point, delete all
+      vectors + re-insert, heavy tombstone recall (50% deleted, recall@10 = **1.0000**),
+      clustered dataset recall@10 = **1.0000** with heuristic selection, `VisitedSet`
       generation wrap-around, and `search_with_scratch` equivalence.
-- [ ] `bench/` criterion benchmark builds and runs cleanly; real baseline
+- [x] `bench/` criterion benchmark builds and runs cleanly; real baseline
       numbers recorded in `PROGRESS.md`.
-- [ ] Line coverage on `vecdb-hnsw` remains **>= 80%**.
-- [ ] Quality gate passes; merged to `main`, tagged `v0.3.0`, and pushed.
+- [x] Line coverage on `vecdb-hnsw` remains **>= 80%** (actual: **98.99%** via
+      `cargo llvm-cov`).
+- [x] Quality gate passes; merged to `main`, tagged `v0.3.0`, and pushed.

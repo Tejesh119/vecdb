@@ -8,10 +8,10 @@ Persistence uses a write-ahead log (WAL) plus periodic snapshots, and the server
 The project follows a strict SDLC with short-lived branches, Conventional Commits, automated quality gates, and M0–M7 milestones.
 
 ## 2. Current Status
-- **Milestone:** M2 (Core HNSW index) — **complete**, tagged `v0.2.0`
-- **Branch:** `main` (fast-forward merged from `feat/m2-hnsw-core`)
-- **Last commit hash:** `cdd8331` (followed by the M2 docs commit carrying tag `v0.2.0`)
-- **Is `main` green?** Yes — 29/29 tests pass, `clippy -D warnings` clean, **1.0000 recall@10** (L2 & Cosine), **98.82%** line coverage on `vecdb-hnsw`.
+- **Milestone:** M3 (HNSW heuristic selection, tombstones, performance pass & criterion bench) — **complete**, tagged `v0.3.0`
+- **Branch:** `main` (fast-forward merged from `feat/m3-hnsw-heuristic-and-delete`)
+- **Last commit hash:** `766ab3a` (followed by the M3 docs commit carrying tag `v0.3.0`)
+- **Is `main` green?** Yes — 36/36 tests pass, `clippy -D warnings` clean, **1.0000 recall@10** (L2, Cosine, 50% deleted, clustered), **98.99%** line coverage on `vecdb-hnsw`.
 
 ## 3. Architecture
 Workspace crates:
@@ -39,6 +39,9 @@ See [docs/DECISIONS.md](docs/DECISIONS.md) for the full log:
 - **ADR-010:** `FlatIndex::insert` rejects duplicate live IDs (`DuplicateId`) and uses tombstones on `delete` so `u32` slot indices stay stable while freed IDs can be re-inserted.
 - **ADR-011:** Inline deterministic `SplitMix64` PRNG for HNSW level sampling (no extra runtime crate; reproducible graph builds via `with_seed`).
 - **ADR-012:** Require `m >= 2` (so `ln(m) > 0`), `ef_construction >= 1`, `ef_search >= 1`; use effective beam width `ef = ef_search.max(k)`.
+- **ADR-013:** Heuristic neighbor selection (Algorithm 4) with `keep_pruned_connections = true` preserves long-range cluster bridges and graph connectivity.
+- **ADR-014:** Flat contiguous layer-0 adjacency buffer (`layer0: Vec<u32>`, stride `2 * m`) + `layer0_len: Vec<u32>`; upper layers stored separately for level >= 1 nodes only.
+- **ADR-015:** Generation-stamped `VisitedSet` + reusable heaps inside `SearchScratch` (`write_scratch` on writes; `thread_local!` `RefCell<SearchScratch>` on reads) keeping `HnswIndex: Send + Sync`.
 
 ## 5. Conventions
 - **Errors:** Use `thiserror` in libraries; no `unwrap()` in library code (`#![deny(clippy::unwrap_used)]`).
@@ -72,9 +75,9 @@ bench\.venv\Scripts\python.exe -c "import numpy, matplotlib, faiss, hnswlib; pri
 - `cargo-flamegraph` on Windows uses ETW/`blondie` and may require an elevated shell or WSL for full symbols (M7).
 
 ## 8. Immediate Next Steps
-1. Create `docs/M3_REQUIREMENTS.md` covering heuristic neighbor selection (Algorithm 4 with `extend_candidates` / `keep_pruned_connections`), tombstone deletion (`delete` + re-insert + search filtering), reused generation-stamped `VisitedSet`, and `criterion` micro-benchmarks.
-2. Create branch `feat/m3-hnsw-heuristic-and-delete`, update `crates/hnsw/src/hnsw.rs` with heuristic neighbor selection, tombstones, and reused `VisitedSet` (using interior-safe API or `search_with_scratch` / `RefCell`? — keep `HnswIndex: Sync` for `Arc<RwLock<HnswIndex>>` by using thread-local or caller-passed scratch buffer, NOT `RefCell`!).
-3. Add unit/integration tests for deletion, re-insertion, tombstones-at-entry-point edge case, clustered recall@10 with heuristic vs simple selection, and `bench/` criterion micro-benchmark; verify 80%+ coverage, merge, tag `v0.3.0`, and push.
+1. Create `docs/M4_REQUIREMENTS.md` specifying the binary WAL record format (magic, CRC32 checksum, seq/op tag for `CreateCollection`, `Insert`, `Delete`, `fsync` policy), atomic snapshot format (write temp + rename), and replay/truncation recovery semantics.
+2. Create branch `feat/m4-storage-wal-snapshots`, add `thiserror` (+ `crc32fast`, `serde`, `serde_json`, `bincode` or explicit LE binary encoding) and `tempfile` dev-dep to `crates/storage/Cargo.toml`, and implement `crates/storage/src/error.rs`, `wal.rs`, and `snapshot.rs`.
+3. Add unit tests and crash-recovery integration tests in `crates/storage/tests/` (truncated WAL tail, corrupt CRC mid-log, snapshot + trailing WAL replay, restart equivalence), verify 80%+ line coverage on `vecdb-storage`, merge to `main`, tag `v0.4.0`, and push.
 
 ## 9. Open Questions
 - Should the GitHub repository `https://github.com/Tejesh119/vecdb` stay **private** or be changed to **public**?
