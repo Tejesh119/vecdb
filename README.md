@@ -112,33 +112,38 @@ Measured on a **50,000-vector prefix of real SIFT1M** (`sift-128-euclidean.hdf5`
 `faiss.IndexFlatL2` ground truth) on Intel Core i7-12650H (`rustc 1.100.1`,
 release build).
 
-| Engine | ef_search | Recall@10 | QPS | p50 (ms) | p95 (ms) | p99 (ms) | Build (s) | Memory (MB) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| vecdb | 16 | 0.9267 | 11,964 | 0.082 | 0.115 | 0.162 | 56.47 | 68.8 (peak RSS) |
-| vecdb | 32 | 0.9731 | 6,997 | 0.144 | 0.196 | 0.231 | 56.47 | 68.8 (peak RSS) |
-| vecdb | 64 | 0.9932 | 4,789 | 0.212 | 0.291 | 0.328 | 56.47 | 68.8 (peak RSS) |
-| vecdb | 128 | 0.9965 | 2,801 | 0.364 | 0.496 | 0.583 | 56.47 | 68.8 (peak RSS) |
-| vecdb | 256 | 0.9968 | 1,527 | 0.655 | 0.980 | 1.112 | 56.47 | 68.8 (peak RSS) |
-| faiss (IndexHNSWFlat) | 16 | 0.8886 | 22,666 | 0.038 | 0.052 | 0.070 | 6.38 | 32.2 (RSS delta) |
-| faiss (IndexHNSWFlat) | 32 | 0.9588 | 15,016 | 0.059 | 0.085 | 0.126 | 6.38 | 32.2 (RSS delta) |
-| faiss (IndexHNSWFlat) | 64 | 0.9910 | 8,558 | 0.108 | 0.149 | 0.189 | 6.38 | 32.2 (RSS delta) |
-| faiss (IndexHNSWFlat) | 128 | 0.9985 | 4,682 | 0.205 | 0.270 | 0.331 | 6.38 | 32.2 (RSS delta) |
-| faiss (IndexHNSWFlat) | 256 | 0.9996 | 2,391 | 0.413 | 0.507 | 0.584 | 6.38 | 32.2 (RSS delta) |
-| hnswlib | 16 | 0.8909 | 21,419 | 0.041 | 0.057 | 0.066 | 5.91 | 42.9 (RSS delta) |
-| hnswlib | 32 | 0.9578 | 14,449 | 0.063 | 0.086 | 0.113 | 5.91 | 42.9 (RSS delta) |
-| hnswlib | 64 | 0.9914 | 8,941 | 0.104 | 0.145 | 0.180 | 5.91 | 42.9 (RSS delta) |
-| hnswlib | 128 | 0.9976 | 4,790 | 0.191 | 0.304 | 0.496 | 5.91 | 42.9 (RSS delta) |
-| hnswlib | 256 | 0.9988 | 3,121 | 0.308 | 0.429 | 0.520 | 5.91 | 42.9 (RSS delta) |
+| Engine | ef_search | Recall@10 | QPS | p50 (ms) | p95 (ms) | p99 (ms) | Build (s) | Index RSS Δ (MB) | Peak RSS (MB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| vecdb | 16 | 0.9267 | 13,368 | 0.074 | 0.104 | 0.130 | 29.25 | 34.3 | 68.2 |
+| vecdb | 32 | 0.9731 | 8,532 | 0.117 | 0.163 | 0.204 | 29.25 | 34.3 | 68.2 |
+| vecdb | 64 | 0.9932 | 5,339 | 0.192 | 0.250 | 0.289 | 29.25 | 34.3 | 68.2 |
+| vecdb | 128 | 0.9965 | 3,146 | 0.327 | 0.435 | 0.502 | 29.25 | 34.3 | 68.2 |
+| vecdb | 256 | 0.9968 | 2,391 | 0.424 | 0.583 | 0.651 | 29.25 | 34.3 | 68.2 |
+| faiss (IndexHNSWFlat) | 16 | 0.8886 | 31,637 | 0.029 | 0.038 | 0.044 | 5.26 | 46.2 | 134.2 |
+| faiss (IndexHNSWFlat) | 32 | 0.9588 | 20,240 | 0.047 | 0.060 | 0.072 | 5.26 | 46.2 | 134.2 |
+| faiss (IndexHNSWFlat) | 64 | 0.9910 | 11,984 | 0.082 | 0.098 | 0.112 | 5.26 | 46.2 | 134.2 |
+| faiss (IndexHNSWFlat) | 128 | 0.9985 | 6,370 | 0.156 | 0.186 | 0.211 | 5.26 | 46.2 | 134.2 |
+| faiss (IndexHNSWFlat) | 256 | 0.9996 | 3,069 | 0.325 | 0.390 | 0.431 | 5.26 | 46.2 | 134.2 |
+| hnswlib | 16 | 0.8909 | 37,555 | 0.024 | 0.032 | 0.038 | 4.39 | 45.5 | 133.3 |
+| hnswlib | 32 | 0.9578 | 24,357 | 0.039 | 0.050 | 0.062 | 4.39 | 45.5 | 133.3 |
+| hnswlib | 64 | 0.9914 | 14,666 | 0.066 | 0.086 | 0.107 | 4.39 | 45.5 | 133.3 |
+| hnswlib | 128 | 0.9976 | 7,791 | 0.128 | 0.163 | 0.191 | 4.39 | 45.5 | 133.3 |
+| hnswlib | 256 | 0.9988 | 4,848 | 0.205 | 0.266 | 0.294 | 4.39 | 45.5 | 133.3 |
 
 ![Recall@10 vs QPS](docs/bench_recall_qps.png)
 
 ![Query Latency Percentiles](docs/bench_latency.png)
 
-**Honest summary:** `vecdb` achieves strong recall (slightly ahead of both
-FAISS and hnswlib at `ef_search = 16, 32, 64`), while running ~1.7–2.1× slower
-on queries and ~9× slower on index build than C++ SIMD-optimized libraries
-because its distance kernels are currently pure safe scalar Rust without AVX2/FMA
-intrinsics.
+*Memory methodology (C1):* Every engine runs in its own fresh process.
+**Index RSS Δ** = `rss_after_build - rss_before_build` (after dataset load,
+before index build). **Peak RSS** is the full process peak working set
+(includes runtime/interpreter + raw dataset buffer).
+
+**Honest summary (pre-C2/C3):** `vecdb` uses the least memory (**34.3 MB**
+index delta / **68.2 MB** peak RSS vs FAISS **46.2 / 134.2 MB** and hnswlib
+**45.5 / 133.3 MB**), while running ~**2.2–2.8× slower** on queries and
+~**5.6–6.7× slower** on index build than C++ SIMD-optimized libraries (C2 and
+C3 address build hotspots and AVX2+FMA kernels next).
 
 ### Reproducing Benchmarks
 

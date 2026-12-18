@@ -1,6 +1,7 @@
 //! CLI benchmark runner for `vecdb-hnsw` invoked by `bench/compare.py`.
 //!
 //! Reads raw little-endian `train.f32`, `test.f32`, and `neighbors.u32` files,
+//! measures RSS before load, before build, after build, and process peak,
 //! builds an `HnswIndex`, sweeps `ef_search` values, and prints JSON metrics.
 
 use std::collections::HashSet;
@@ -31,7 +32,91 @@ struct BenchOutput {
     m: usize,
     ef_construction: usize,
     build_time_s: f64,
+    rss_before_load_mb: f64,
+    rss_before_build_mb: f64,
+    rss_after_build_mb: f64,
+    mem_delta_mb: f64,
+    peak_rss_mb: f64,
     sweep: Vec<SweepPoint>,
+}
+
+/// Returns `(current_rss_mb, peak_rss_mb)` for the current process.
+#[cfg(windows)]
+fn process_memory_mb() -> (f64, f64) {
+    #[repr(C)]
+    #[allow(non_snake_case)]
+    struct ProcessMemoryCounters {
+        cb: u32,
+        PageFaultCount: u32,
+        PeakWorkingSetSize: usize,
+        WorkingSetSize: usize,
+        QuotaPeakPagedPoolUsage: usize,
+        QuotaPagedPoolUsage: usize,
+        QuotaPeakNonPagedPoolUsage: usize,
+        QuotaNonPagedPoolUsage: usize,
+        PagefileUsage: usize,
+        PeakPagefileUsage: usize,
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcess() -> isize;
+        fn K32GetProcessMemoryInfo(
+            process: isize,
+            counters: *mut ProcessMemoryCounters,
+            cb: u32,
+        ) -> i32;
+    }
+
+    let mut counters = ProcessMemoryCounters {
+        cb: std::mem::size_of::<ProcessMemoryCounters>() as u32,
+        PageFaultCount: 0,
+        PeakWorkingSetSize: 0,
+        WorkingSetSize: 0,
+        QuotaPeakPagedPoolUsage: 0,
+        QuotaPagedPoolUsage: 0,
+        QuotaPeakNonPagedPoolUsage: 0,
+        QuotaNonPagedPoolUsage: 0,
+        PagefileUsage: 0,
+        PeakPagefileUsage: 0,
+    };
+    let ok = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) };
+    if ok == 0 {
+        return (0.0, 0.0);
+    }
+    let mb = 1024.0 * 1024.0;
+    (
+        counters.WorkingSetSize as f64 / mb,
+        counters.PeakWorkingSetSize as f64 / mb,
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn process_memory_mb() -> (f64, f64) {
+    let text = fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let mut rss_kb = 0.0f64;
+    let mut hwm_kb = 0.0f64;
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("VmRSS:") {
+            rss_kb = rest
+                .split_whitespace()
+                .next()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0.0);
+        } else if let Some(rest) = line.strip_prefix("VmHWM:") {
+            hwm_kb = rest
+                .split_whitespace()
+                .next()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0.0);
+        }
+    }
+    (rss_kb / 1024.0, hwm_kb / 1024.0)
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn process_memory_mb() -> (f64, f64) {
+    (0.0, 0.0)
 }
 
 fn read_f32_file(path: &PathBuf) -> Vec<f32> {
@@ -87,12 +172,16 @@ fn main() {
         .map(|s| s.parse().expect("valid ef value"))
         .collect();
 
+    let (rss_before_load_mb, _) = process_memory_mb();
+
     let train = read_f32_file(&dir.join("train.f32"));
     let test = read_f32_file(&dir.join("test.f32"));
     let gt = read_u32_file(&dir.join("neighbors.u32"));
     assert_eq!(train.len(), n * dim);
     assert_eq!(test.len(), q * dim);
     assert_eq!(gt.len(), q * k);
+
+    let (rss_before_build_mb, _) = process_memory_mb();
 
     let first_ef = ef_list[0];
     let mut index = HnswIndex::new(HnswConfig::new(dim, DistanceMetric::L2, m, efc, first_ef))
@@ -106,6 +195,7 @@ fn main() {
             .expect("insert failed");
     }
     let build_time_s = build_start.elapsed().as_secs_f64();
+    let (rss_after_build_mb, _) = process_memory_mb();
 
     let mut scratch = SearchScratch::new();
     let mut sweep = Vec::with_capacity(ef_list.len());
@@ -147,6 +237,9 @@ fn main() {
         });
     }
 
+    let (_, peak_rss_mb) = process_memory_mb();
+    let mem_delta_mb = (rss_after_build_mb - rss_before_build_mb).max(0.0);
+
     let output = BenchOutput {
         engine: "vecdb",
         n,
@@ -156,6 +249,11 @@ fn main() {
         m,
         ef_construction: efc,
         build_time_s,
+        rss_before_load_mb,
+        rss_before_build_mb,
+        rss_after_build_mb,
+        mem_delta_mb,
+        peak_rss_mb,
         sweep,
     };
     println!(

@@ -23,13 +23,13 @@ _Last updated: 2026-12-18 by Antigravity_
 - [x] M6: Benchmark `vecdb` vs `FAISS (IndexHNSWFlat)` and `hnswlib` on SIFT1M prefix (`N=50,000, d=128, Q=1,000, M=16, efC=100`); `vecdb` hits **0.9932 recall@10 @ 4,789 QPS** (ef=64), ~1.7–2.1x slower query and ~9x slower build than SIMD C++; charts saved to `docs/bench_recall_qps.png` and `docs/bench_latency.png` (commit `49c7a9b`, tag `v0.6.0`, 2026-12-18)
 - [x] M7: Polish `README.md` with architecture, REST examples, benchmark table & charts; add `docs/M7_PROFILING.md`; bump workspace version to `1.0.0`; run final quality gate and tag `v1.0.0` (commit `00bafb7`, 2026-12-18)
 - [x] Repo visibility switched to PUBLIC on GitHub (commit `4105274`, 2026-12-19)
-- [x] C0 (Hygiene): Verified `v1.0.0` tag exists locally & on `origin`; added `.github/workflows/ci.yml` (Ubuntu + Windows matrix: `fmt`, `clippy -D warnings`, `test`); re-measured `cargo llvm-cov` (`vecdb-hnsw` **98.99%**, `vecdb-storage` **98.04%**, `vecdb-server` **85.65%**, total **95.49%**); added Linux/macOS command equivalents in `README.md` (2026-12-19)
+- [x] C0 (Hygiene): Verified `v1.0.0` tag exists locally & on `origin`; added `.github/workflows/ci.yml` (Ubuntu + Windows matrix: `fmt`, `clippy -D warnings`, `test`); re-measured `cargo llvm-cov` (`vecdb-hnsw` **98.99%**, `vecdb-storage` **98.04%**, `vecdb-server` **85.65%**, total **95.49%**); added Linux/macOS command equivalents in `README.md` (commit `96b0fdf`, 2026-12-19)
+- [x] C1 (Fair memory): Fresh subprocess per engine with identical `rss_before_build`/`rss_after_build` delta and separate `peak_rss_mb`; on SIFT 50k: `vecdb` **34.3 MB delta / 68.2 MB peak** vs FAISS **46.2 / 134.2 MB** vs hnswlib **45.5 / 133.3 MB**; build dropped to **29.25s** with `lto=fat`, `target-cpu=native` (2026-12-19)
 
 ## In Progress (currently working on)
-- (None — C0 merged to `main`; starting C1 next.)
+- (None — C1 merged to `main`; starting C2 next.)
 
 ## To Do
-- [ ] C1: Fair fresh-process memory measurement (RSS before load & after build delta + separate peak RSS) in `bench/compare.py` and `README.md`
 - [ ] C2: Build-time investigation (profile first -> record hotspots in `docs/M7_PROFILING.md` -> fix largest hotspot one commit at a time, preserving recall@10 within 0.005)
 - [ ] C3: AVX2+FMA SIMD distance kernels (`std::arch`, runtime `is_x86_feature_detected!`, scalar fallback/oracle, unit/proptest, before/after ADR in `docs/DECISIONS.md`)
 - [ ] B0–B5 (`feat/v1.1-perf-and-report`, tag `v1.1.0`): integrate B0 from `feat/benchmarks` (`af70b77`), run Level A 100k & full SIFT1M (1t/6t/16t, 3 repeats, median/min/max), Level B HTTP servers + `oha` (vecdb/FAISS+FastAPI/Chroma), `plot.py` tables & 4 charts in `report/`, `REPORT.md`, README matched-recall rewrite, PR, merge, tag `v1.1.0`
