@@ -8,10 +8,10 @@ Persistence uses a write-ahead log (WAL) plus periodic snapshots, and the server
 The project follows a strict SDLC with short-lived branches, Conventional Commits, automated quality gates, and M0–M7 milestones.
 
 ## 2. Current Status
-- **Milestone:** M3 (HNSW heuristic selection, tombstones, performance pass & criterion bench) — **complete**, tagged `v0.3.0`
-- **Branch:** `main` (fast-forward merged from `feat/m3-hnsw-heuristic-and-delete`)
-- **Last commit hash:** `766ab3a` (followed by the M3 docs commit carrying tag `v0.3.0`)
-- **Is `main` green?** Yes — 36/36 tests pass, `clippy -D warnings` clean, **1.0000 recall@10** (L2, Cosine, 50% deleted, clustered), **98.99%** line coverage on `vecdb-hnsw`.
+- **Milestone:** M4 (Persistence: WAL + snapshots) — **complete**, tagged `v0.4.0`
+- **Branch:** `main` (fast-forward merged from `feat/m4-storage-wal-snapshots`)
+- **Last commit hash:** `1fbd5e2` (followed by M4 docs commit carrying tag `v0.4.0`)
+- **Is `main` green?** Yes — 45/45 tests pass, `clippy -D warnings` clean, **98.99%** coverage on `vecdb-hnsw` and **98.04%** on `vecdb-storage`.
 
 ## 3. Architecture
 Workspace crates:

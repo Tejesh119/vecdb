@@ -18,12 +18,12 @@ _Last updated: 2026-12-18 by Antigravity_
 - [x] M3: Implement Algorithm 4 heuristic selection, tombstone deletion (`delete`, `deleted_count`, `total_slots`, entry-point & all-deleted edge cases), flat contiguous `layer0` buffer, and `SearchScratch`/`VisitedSet` (commit `c844850`, 2026-12-18)
 - [x] M3: Add 50%-tombstone (`recall@10 = 1.0000`, 0 deleted IDs returned) and clustered dataset (`recall@10 = 1.0000`) integration tests; **98.99%** line coverage on `vecdb-hnsw` (`distance.rs` 99.37%, `flat.rs` 98.94%, `hnsw.rs` 98.92%) (commit `5794635`, 2026-12-18)
 - [x] M3: Add `vecdb-bench` criterion harness (`n=5000, d=64, k=10, M=16, efc=128` L2 release): `flat_exact` **422.6 µs**, `hnsw_ef32_scratch` **76.1 µs** (5.6x faster), `hnsw_ef64_scratch` **115.6 µs** (3.7x), `hnsw_ef128_scratch` **200.1 µs** (2.1x) (commit `766ab3a`, 2026-12-18)
+- [x] M4: Implement `vecdb-storage` (`Wal`, `snapshot`, `StorageEngine`) with CRC32 framing, atomic temp+rename snapshots, crash-recovery tests; **98.04%** line coverage (`engine.rs` 98.55%, `snapshot.rs` 97.60%, `wal.rs` 98.17%) via `cargo llvm-cov` (commit `1fbd5e2`, 2026-12-18)
 
 ## In Progress (currently working on)
-- (None — M3 released and tagged `v0.3.0`; awaiting start of M4.)
+- [ ] M5 — REST API (`crates/server`): `axum` + `tokio` with all 6 endpoints, `Arc<RwLock<...>>`, persistence wired to `vecdb-storage`, integration tests, tag `v0.5.0`.
 
 ## To Do
-- [ ] M4: Persistence (`crates/storage`): WAL format + fsync + replay, periodic snapshots, crash-recovery tests with truncated logs, 80%+ coverage; tag `v0.4.0`
 - [ ] M5: REST API (`crates/server`): `axum` + `tokio` implementing all 6 endpoints, `Arc<RwLock<...>>` shared state, integration tests for every endpoint; tag `v0.5.0`
 - [ ] M6: Benchmarks vs FAISS (`IndexHNSWFlat`) and `hnswlib` in Python on SIFT1M or GloVe-100; recall-vs-QPS curve, latency percentiles, memory, build time, charts in `README.md`; tag `v0.6.0`
 - [ ] M7: Polish: README, docs, flamegraph profiling, final cleanup, tag `v1.0.0`
