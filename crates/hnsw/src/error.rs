@@ -34,4 +34,13 @@ pub enum VecDbError {
     /// Internal slot count exceeded `u32::MAX`.
     #[error("index capacity exceeded (maximum u32::MAX slots)")]
     CapacityExceeded,
+
+    /// Invalid index or search configuration parameter.
+    #[error("invalid configuration parameter '{param}': {reason}")]
+    InvalidConfig {
+        /// Parameter name.
+        param: &'static str,
+        /// Explanation of why the value is invalid.
+        reason: &'static str,
+    },
 }
