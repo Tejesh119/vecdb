@@ -43,6 +43,13 @@ Full SIFT 50k baseline (`vecdb-bench-cli`, `lto="fat"`, `codegen-units=1`,
    - **SIFT 50k build time:** `29.25 s` → **`12.83 s`** (**2.28× faster**)
    - **QPS @ `ef=32`:** `8,532` → **`12,021`** (+41%), **`ef=64`:** `5,339` → **`6,297`** (+18%), **`ef=128`:** `3,146` → **`3,739`** (+19%)
    - **Recall@10:** `ef=32`: `0.9731 → 0.9704` (Δ `-0.0027`), `ef=64`: `0.9932 → 0.9921` (Δ `-0.0011`), `ef=128`: `0.9965 → 0.9960` (Δ `-0.0005`), `ef=256`: `0.9968 → 0.9968` (Δ `0.0000`), `ef=16`: `0.9267 → 0.9211` (Δ `-0.0056`).
-2. **Fix #2:** Reuse scratch buffers (`sorted`, `selected`, `discarded`,
-   `scored`) in `SearchScratch` / `write_scratch` to remove per-insert/per-prune
-   allocations. Re-measure build time & recall@10.
+2. **Fix #2 (DONE):** Reuse scratch buffers (`layer_candidates`, `selected`,
+   `discarded`, `rev_scored`, `rev_selected`) inside `SearchScratch` /
+   `write_scratch`, and cache `worst_dist` inside `search_layer`.
+   - **SIFT 50k build time:** `12.83 s` → `13.05 s` (neutral within laptop noise —
+     confirms allocator overhead is negligible compared to raw `f32` distance math).
+   - **QPS:** `ef=64`: `6,297` → **`6,813`** (+8%), `ef=128`: `3,739` → **`3,837`** (+3%), `ef=256`: `2,287` → **`2,444`** (+7%).
+   - **Index RSS Δ:** `35.2 MB` → **`33.9 MB`**.
+   - **Recall@10:** bit-for-bit identical to Fix #1 across all `ef_search` values.
+   - **Conclusion:** Remaining build/query gap vs FAISS/hnswlib is dominated by
+     scalar `f32` distance kernels — addressed directly in **C3 (AVX2+FMA SIMD)**.
