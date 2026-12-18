@@ -9,6 +9,8 @@
 
 pub mod distance;
 pub mod error;
+pub mod flat;
 
 pub use distance::{validate_vector, DistanceMetric};
 pub use error::VecDbError;
+pub use flat::{FlatIndex, SearchResult};
