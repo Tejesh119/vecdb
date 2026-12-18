@@ -8,10 +8,10 @@ Persistence uses a write-ahead log (WAL) plus periodic snapshots, and the server
 The project follows a strict SDLC with short-lived branches, Conventional Commits, automated quality gates, and M0–M7 milestones.
 
 ## 2. Current Status
-- **Milestone:** M7 (Final polish & release) — **complete**, tagged `v1.0.0`
-- **Branch:** `main` (all M0–M7 branches fast-forward merged and deleted)
-- **Last commit hash:** see `git log -1` (tag `v1.0.0`)
-- **Is `main` green?** Yes — 47/47 tests pass, `clippy -D warnings` clean, **98.99%** coverage on `vecdb-hnsw`, **98.04%** on `vecdb-storage`, real SIFT1M (`N=50,000`) benchmarks published in `README.md`.
+- **Milestone:** C0 (Hygiene) — **complete** on `main` (next: C1 → C2 → C3 → B0–B5 on `feat/v1.1-perf-and-report`, target tag `v1.1.0`)
+- **Branch:** `main` (note: earlier B0 draft commit `af70b77` is preserved on `origin/feat/benchmarks` for reuse in `feat/v1.1-perf-and-report`)
+- **Tag check:** `v1.0.0` verified locally and on `origin` (`00bafb7`).
+- **Is `main` green?** Yes — 47/47 tests pass, `clippy -D warnings` clean, `.github/workflows/ci.yml` added, freshly measured coverage: `vecdb-hnsw` **98.99%**, `vecdb-storage` **98.04%**, `vecdb-server` **85.65%** (total **95.49%**).
 
 ## 3. Architecture
 Workspace crates:

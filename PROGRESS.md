@@ -21,13 +21,18 @@ _Last updated: 2026-12-18 by Antigravity_
 - [x] M4: Implement `vecdb-storage` (`Wal`, `snapshot`, `StorageEngine`) with CRC32 framing, atomic temp+rename snapshots, crash-recovery tests; **98.04%** line coverage (`engine.rs` 98.55%, `snapshot.rs` 97.60%, `wal.rs` 98.17%) via `cargo llvm-cov` (commit `1fbd5e2`, 2026-12-18)
 - [x] M5: Implement `vecdb-server` (`axum 0.8` + `tokio`) with all 6 REST endpoints + `/health`, atomic batch validation, `Arc<RwLock<Database>>`, WAL/auto-snapshot persistence, and restart recovery integration tests; 47/47 workspace tests pass (commit `ca3df04`, 2026-12-18)
 - [x] M6: Benchmark `vecdb` vs `FAISS (IndexHNSWFlat)` and `hnswlib` on SIFT1M prefix (`N=50,000, d=128, Q=1,000, M=16, efC=100`); `vecdb` hits **0.9932 recall@10 @ 4,789 QPS** (ef=64), ~1.7–2.1x slower query and ~9x slower build than SIMD C++; charts saved to `docs/bench_recall_qps.png` and `docs/bench_latency.png` (commit `49c7a9b`, tag `v0.6.0`, 2026-12-18)
-- [x] M7: Polish `README.md` with architecture, REST examples, benchmark table & charts; add `docs/M7_PROFILING.md`; bump workspace version to `1.0.0`; run final quality gate and tag `v1.0.0` (2026-12-18)
+- [x] M7: Polish `README.md` with architecture, REST examples, benchmark table & charts; add `docs/M7_PROFILING.md`; bump workspace version to `1.0.0`; run final quality gate and tag `v1.0.0` (commit `00bafb7`, 2026-12-18)
+- [x] Repo visibility switched to PUBLIC on GitHub (commit `4105274`, 2026-12-19)
+- [x] C0 (Hygiene): Verified `v1.0.0` tag exists locally & on `origin`; added `.github/workflows/ci.yml` (Ubuntu + Windows matrix: `fmt`, `clippy -D warnings`, `test`); re-measured `cargo llvm-cov` (`vecdb-hnsw` **98.99%**, `vecdb-storage` **98.04%**, `vecdb-server` **85.65%**, total **95.49%**); added Linux/macOS command equivalents in `README.md` (2026-12-19)
 
 ## In Progress (currently working on)
-- (None — `v1.0.0` complete and all M0–M7 milestones released.)
+- (None — C0 merged to `main`; starting C1 next.)
 
 ## To Do
-- (No remaining M0–M7 tasks; see Future Scope below.)
+- [ ] C1: Fair fresh-process memory measurement (RSS before load & after build delta + separate peak RSS) in `bench/compare.py` and `README.md`
+- [ ] C2: Build-time investigation (profile first -> record hotspots in `docs/M7_PROFILING.md` -> fix largest hotspot one commit at a time, preserving recall@10 within 0.005)
+- [ ] C3: AVX2+FMA SIMD distance kernels (`std::arch`, runtime `is_x86_feature_detected!`, scalar fallback/oracle, unit/proptest, before/after ADR in `docs/DECISIONS.md`)
+- [ ] B0–B5 (`feat/v1.1-perf-and-report`, tag `v1.1.0`): integrate B0 from `feat/benchmarks` (`af70b77`), run Level A 100k & full SIFT1M (1t/6t/16t, 3 repeats, median/min/max), Level B HTTP servers + `oha` (vecdb/FAISS+FastAPI/Chroma), `plot.py` tables & 4 charts in `report/`, `REPORT.md`, README matched-recall rewrite, PR, merge, tag `v1.1.0`
 
 ## Future Scope
 - Metadata filtering during HNSW graph traversal

@@ -8,7 +8,9 @@ snapshots**, and an **`axum` + `tokio` REST API**.
 - **Zero external HNSW crates:** core index implemented completely in
   `crates/hnsw` with no I/O
 - **No `unwrap()` in library code:** enforced via `#![deny(clippy::unwrap_used)]`
-- **Test coverage:** **98.99%** on `vecdb-hnsw`, **98.04%** on `vecdb-storage`
+- **Test coverage** (measured with `cargo llvm-cov`): **98.99%** on
+  `vecdb-hnsw`, **98.04%** on `vecdb-storage`, **85.65%** on `vecdb-server`
+  (**95.49%** total across 1,798 lines)
 
 ## Architecture
 
@@ -51,11 +53,25 @@ scripts/     Quality gate scripts (check.sh, check.ps1)
 ```
 
 ### Start the Server
+
+**Windows (PowerShell):**
 ```powershell
 $env:VECDB_ADDR = "127.0.0.1:8080"       # optional (default)
 $env:VECDB_DATA_DIR = "./data"           # optional (default)
 $env:VECDB_SNAPSHOT_EVERY = "1000"       # optional (default)
 cargo run --release -p vecdb-server
+```
+
+**Linux / macOS:**
+```bash
+VECDB_ADDR=127.0.0.1:8080 VECDB_DATA_DIR=./data VECDB_SNAPSHOT_EVERY=1000 \
+  cargo run --release -p vecdb-server
+```
+
+### Measure Line Coverage
+```bash
+# Windows, Linux, and macOS
+cargo llvm-cov --package vecdb-hnsw --package vecdb-storage --package vecdb-server --summary-only
 ```
 
 ## REST API
@@ -125,6 +141,8 @@ because its distance kernels are currently pure safe scalar Rust without AVX2/FM
 intrinsics.
 
 ### Reproducing Benchmarks
+
+**Windows (PowerShell):**
 ```powershell
 # Rust criterion micro-benchmarks
 cargo bench -p vecdb-bench --bench hnsw_bench
@@ -132,6 +150,16 @@ cargo bench -p vecdb-bench --bench hnsw_bench
 # Python head-to-head vs FAISS & hnswlib (requires data/sift-128-euclidean.hdf5)
 cargo build --release --bin vecdb-bench-cli
 bench\.venv\Scripts\python.exe bench\compare.py
+```
+
+**Linux / macOS:**
+```bash
+# Rust criterion micro-benchmarks
+cargo bench -p vecdb-bench --bench hnsw_bench
+
+# Python head-to-head vs FAISS & hnswlib (requires data/sift-128-euclidean.hdf5)
+cargo build --release --bin vecdb-bench-cli
+bench/.venv/bin/python bench/compare.py
 ```
 
 ## Documentation & Tracking
