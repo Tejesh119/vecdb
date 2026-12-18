@@ -15,16 +15,16 @@ snapshots, startup crash recovery).
 - `GET    /collections/{name}/stats`        -> `200` / `404`
 
 ## Acceptance Criteria
-- [ ] All 6 required endpoints + `/health` implemented using `axum 0.8`.
-- [ ] `POST /collections/{name}/vectors` accepts both single vector and batch
+- [x] All 6 required endpoints + `/health` implemented using `axum 0.8`.
+- [x] `POST /collections/{name}/vectors` accepts both single vector and batch
       `{ "vectors": [...] }` payloads cleanly.
-- [ ] Batch insert validates every record before mutating index/WAL so invalid
+- [x] Batch insert validates every record before mutating index/WAL so invalid
       batches fail atomically with `400`/`409`.
-- [ ] Every mutation appends durably to WAL and triggers a snapshot when
+- [x] Every mutation appends durably to WAL and triggers a snapshot when
       `ops_since_snapshot >= snapshot_every`.
-- [ ] Structured JSON errors with accurate HTTP status codes (`400`, `404`,
+- [x] Structured JSON errors with accurate HTTP status codes (`400`, `404`,
       `409`, `500`).
-- [ ] Integration tests (`crates/server/tests/api.rs`) cover every endpoint,
+- [x] Integration tests (`crates/server/tests/api.rs`) cover every endpoint,
       error path, batch insert, payload roundtrip, deletion, stats, and
       full disk restart recovery.
-- [ ] Quality gate passes; merged to `main`, tagged `v0.5.0`, and pushed.
+- [x] Quality gate passes; merged to `main`, tagged `v0.5.0`, and pushed.
