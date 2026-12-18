@@ -127,6 +127,12 @@ Format: Date, Decision, Alternatives considered, Reason.
   - **Recall@10:** bit-for-bit identical (`0.9211`, `0.9704`, `0.9921`, `0.9960`, `0.9968`).
   - *Note:* Unpinned single run showed slight wobble at `ef=32` vs `ef=64`; final numbers will use P-core pinning and 3 repeats (median/min/max) in B1/B2.
 
+## ADR-020: Native Windows benchmark environment and verified P/E-core masks
+- **Date:** 2026-12-19
+- **Decision:** Run all Level A and Level B benchmarks natively on Windows (`Microsoft Windows NT 10.0.26300.0`) with AC power and `High performance` plan enforced before every run. Pin `1t` runs to logical CPU `0` (`0x1`), `6t` P-core-only runs to `[0, 2, 4, 6, 8, 10]` (`0x555`, verified via `GetLogicalProcessorInformationEx`), and `16t` runs to `0xFFFF`. Log `% Processor Performance` and `Processor Frequency` counters since raw ACPI temperature requires elevation on Windows.
+- **Alternatives considered:** Running benchmarks inside WSL2; moving `bench/Cargo.toml` into `bench/rust/`.
+- **Reason:** Zero virtualization overhead; all Rust tools and Python wheels (`faiss-cpu`, `hnswlib`, `chromadb`, `fastapi`) run natively on Windows.
+
 
 
 
