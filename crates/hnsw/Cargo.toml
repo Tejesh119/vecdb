@@ -1,0 +1,11 @@
+[package]
+name = "vecdb-hnsw"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+license.workspace = true
+description = "Pure HNSW and flat vector index library for vecdb (no I/O)"
+
+[lints]
+workspace = true

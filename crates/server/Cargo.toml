@@ -1,0 +1,15 @@
+[package]
+name = "vecdb-server"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+license.workspace = true
+description = "REST API server for vecdb built with axum and tokio"
+
+[[bin]]
+name = "vecdb-server"
+path = "src/main.rs"
+
+[lints]
+workspace = true

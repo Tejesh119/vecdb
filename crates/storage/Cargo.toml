@@ -1,0 +1,11 @@
+[package]
+name = "vecdb-storage"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+license.workspace = true
+description = "Write-ahead log (WAL) and snapshot persistence for vecdb"
+
+[lints]
+workspace = true

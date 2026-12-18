@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/hnsw",
+    "crates/storage",
+    "crates/server",
+]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2021"
+authors = ["Tejesh119"]
+repository = "https://github.com/Tejesh119/vecdb"
+license = "MIT OR Apache-2.0"
+
+[workspace.lints.rust]
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
