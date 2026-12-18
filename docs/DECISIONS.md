@@ -113,6 +113,20 @@ Format: Date, Decision, Alternatives considered, Reason.
 - **Alternatives considered:** Best-effort partial batch inserts; per-collection locks plus separate WAL mutex.
 - **Reason:** Keeps WAL and in-memory HNSW state strictly consistent under concurrent writes with simple lock ordering (impossible to deadlock) while allowing parallel read-only searches and gets.
 
+## ADR-019: Runtime-dispatched AVX2+FMA SIMD distance kernels
+- **Date:** 2026-12-19
+- **Decision:** Add AVX2+FMA kernels (`l2_squared_avx2_fma`, `dot_product_avx2_fma`, `cosine_distance_avx2_fma`) via `std::arch::x86_64` with two independent 256-bit accumulators for L2/Dot, selected at runtime via `is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma")`. Retain scalar loops as the fallback and as the exact test oracle (verified within `1e-4` relative error across dims `1..=137`, zero vectors, and `1e-3..=1e3` scales).
+- **Alternatives considered:** Pure scalar auto-vectorization; nightly `portable_simd`.
+- **Reason:** Stable Rust `std::arch` gives deterministic vectorization with safe fallback. Measured on the same i7-12650H machine, same `data/bench_export` SIFT 50k prefix (`M=16, efC=100, lto="fat", codegen-units=1, target-cpu=native`, single-run pre-B2 check):
+  - **Build time:** `13.05 s` (C2 scalar) → **`5.07 s`** (C3 AVX2+FMA, **2.57× faster**; **5.77× faster** than pre-C2 `29.25 s`)
+  - **QPS @ `ef=16`:** `16,850` → **`32,737`** (**1.94×**)
+  - **QPS @ `ef=32`:** `10,715` → **`18,218`** (**1.70×**)
+  - **QPS @ `ef=64`:** `6,813` → **`18,230`** (**2.68×**)
+  - **QPS @ `ef=128`:** `3,837` → **`10,051`** (**2.62×**)
+  - **QPS @ `ef=256`:** `2,444` → **`3,878`** (**1.59×**)
+  - **Recall@10:** bit-for-bit identical (`0.9211`, `0.9704`, `0.9921`, `0.9960`, `0.9968`).
+  - *Note:* Unpinned single run showed slight wobble at `ef=32` vs `ef=64`; final numbers will use P-core pinning and 3 repeats (median/min/max) in B1/B2.
+
 
 
 

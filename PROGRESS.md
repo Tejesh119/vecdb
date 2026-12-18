@@ -25,14 +25,14 @@ _Last updated: 2026-12-18 by Antigravity_
 - [x] Repo visibility switched to PUBLIC on GitHub (commit `4105274`, 2026-12-19)
 - [x] C0 (Hygiene): Verified `v1.0.0` tag exists locally & on `origin`; added `.github/workflows/ci.yml` (Ubuntu + Windows matrix: `fmt`, `clippy -D warnings`, `test`); re-measured `cargo llvm-cov` (`vecdb-hnsw` **98.99%**, `vecdb-storage` **98.04%**, `vecdb-server` **85.65%**, total **95.49%**); added Linux/macOS command equivalents in `README.md` (commit `96b0fdf`, 2026-12-19)
 - [x] C1 (Fair memory): Fresh subprocess per engine with identical `rss_before_build`/`rss_after_build` delta and separate `peak_rss_mb`; on SIFT 50k: `vecdb` **34.3 MB delta / 68.2 MB peak** vs FAISS **46.2 / 134.2 MB** vs hnswlib **45.5 / 133.3 MB**; build dropped to **29.25s** with `lto=fat`, `target-cpu=native` (commit `bffb2be`, 2026-12-19)
-- [x] C2 (Build-time investigation): Profiled 20k SIFT1M (`add_reverse_edge` was **73.1%**, 106.2M dist calls, 659k prunes); Fix #1 selected `M` outgoing neighbors on layer 0 per Algorithm 1 (**29.25s → 12.83s**, 2.28× faster, recall Δ ≤ 0.0027 at ef≥32); Fix #2 reused all scratch buffers (**33.9 MB** RSS Δ, +7–8% QPS at ef=64/256, identical recall) (2026-12-19)
+- [x] C2 (Build-time investigation): Profiled 20k SIFT1M (`add_reverse_edge` was **73.1%**, 106.2M dist calls, 659k prunes); Fix #1 selected `M` outgoing neighbors on layer 0 per Algorithm 1 (**29.25s → 12.83s**, 2.28× faster, recall Δ ≤ 0.0027 at ef≥32); Fix #2 reused all scratch buffers (**33.9 MB** RSS Δ, +7–8% QPS at ef=64/256, identical recall) (commits `e9ee6da`, `752dd91`, `8d44457`, 2026-12-19)
+- [x] C3 (AVX2+FMA SIMD): Added runtime-dispatched `std::arch::x86_64` AVX2+FMA kernels for L2/Dot/Cosine with scalar fallback & oracle tests (`1e-4` rel error across dims `1..=137`, zeros, `1e-3..=1e3` scales); SIFT 50k build **`13.05s → 5.07s`** (**2.57×**), query QPS **`1.6–2.7×`**, recall bit-for-bit identical; recorded ADR-019 (2026-12-19)
 
 ## In Progress (currently working on)
-- (None — C2 merged to `main`; starting C3 AVX2+FMA SIMD next.)
+- [ ] B0–B5 on `feat/v1.1-perf-and-report` (target tag `v1.1.0`): integrate B0 loader/checks, run Level A 100k & full SIFT1M (1t/6t/16t, 3 repeats, median/min/max), Level B HTTP servers (`vecdb`, FAISS+FastAPI, Chroma) + `oha`, `plot.py`, `REPORT.md`, README matched-recall summary, PR, merge, tag `v1.1.0`.
 
 ## To Do
-- [ ] C3: AVX2+FMA SIMD distance kernels (`std::arch`, runtime `is_x86_feature_detected!`, scalar fallback/oracle, unit/proptest, before/after ADR in `docs/DECISIONS.md`)
-- [ ] B0–B5 (`feat/v1.1-perf-and-report`, tag `v1.1.0`): integrate B0 from `feat/benchmarks` (`af70b77`), run Level A 100k & full SIFT1M (1t/6t/16t, 3 repeats, median/min/max), Level B HTTP servers + `oha` (vecdb/FAISS+FastAPI/Chroma), `plot.py` tables & 4 charts in `report/`, `REPORT.md`, README matched-recall rewrite, PR, merge, tag `v1.1.0`
+- [ ] B1: Level A harnesses on `sift100k` (`ef=[10,20,40,80,160,320]`, 3 repeats, median/min/max, `results/level_a.csv`, sanity checks, unit tests)
 
 ## Future Scope
 - Metadata filtering during HNSW graph traversal
