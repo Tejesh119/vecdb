@@ -27,7 +27,7 @@ Planned request flow (M5):
 
 ## 4. Key Decisions and Why
 See [docs/DECISIONS.md](docs/DECISIONS.md) for the full log:
-- **ADR-001:** GitHub repo `vecdb` created as private by default (safer until owner decides to make it public).
+- **ADR-001:** GitHub repo `vecdb` was created private by default and flipped to **public** on 2026-12-19.
 - **ADR-002:** Rust edition `2021` for broad ecosystem/tool compatibility on `rustc 1.100.1`.
 - **ADR-003:** Contiguous `Vec<f32>` + `u32` indices instead of `Vec<Vec<f32>>`/pointers for cache locality, compact edge memory, and easy snapshot serialization.
 - **ADR-004:** `#![deny(clippy::unwrap_used)]` and `#![warn(missing_docs)]` in library crates (`hnsw`, `storage`) to enforce `thiserror` error handling and doc comments.
@@ -80,9 +80,8 @@ bench\.venv\Scripts\python.exe -c "import numpy, matplotlib, faiss, hnswlib; pri
 3. Consider a `Future Scope` feature: tombstone compaction / background graph rebuild, metadata filtering, or scalar (`int8`) quantization.
 
 ## 9. Open Questions
-- Should the GitHub repository `https://github.com/Tejesh119/vecdb` stay **private** or be changed to **public**?
-- For M6 benchmarks, do you prefer **SIFT1M** (128-dim L2) or **GloVe-100** (100-dim cosine), or both?
-- Should duplicate vector IDs on insert **upsert/overwrite** or return an **error**? (Default plan for M1/M2: document explicit choice in `docs/DECISIONS.md` — overwrite with tombstone or reject with `DuplicateId`; will pick rejecting with `DuplicateId` in `FlatIndex` unless instructed otherwise, or clarify before M5 REST upsert semantics.)
+- For future benchmarks, should we add **GloVe-100** (cosine) alongside the current SIFT1M (`N=50,000`, L2) results?
+- Should duplicate vector IDs on REST insert stay strict **reject (`409 Conflict`)** or offer an explicit upsert endpoint/flag?
 
 ## 10. Prompt-for-Next-AI
 > Read `HANDOFF.md`, `PROGRESS.md`, and `docs/DECISIONS.md`. Run `.\scripts\check.ps1` (or `scripts/check.sh` on POSIX) to confirm `main` is green. Then start the next milestone listed under `To Do` in `PROGRESS.md` following the SDLC phases (Requirements -> Design -> Implementation -> Testing -> Review -> Release), keeping commits atomic on a short-lived branch and updating `PROGRESS.md` and `HANDOFF.md` before finishing.

@@ -5,11 +5,11 @@ Format: Date, Decision, Alternatives considered, Reason.
 
 ---
 
-## ADR-001: Private GitHub repository by default
-- **Date:** 2026-12-18
-- **Decision:** Create `https://github.com/Tejesh119/vecdb` as a **private** repository.
+## ADR-001: Private GitHub repository by default (superseded 2026-12-19: now public)
+- **Date:** 2026-12-18 (updated 2026-12-19)
+- **Decision:** Created `https://github.com/Tejesh119/vecdb` as **private** initially; switched to **public** on 2026-12-19 per owner instruction.
 - **Alternatives considered:** Public repository immediately.
-- **Reason:** Safer default when visibility was not specified; owner can flip visibility to public anytime in GitHub settings.
+- **Reason:** Safer default when visibility was not specified; owner subsequently requested making it public after `v1.0.0`.
 
 ## ADR-002: Rust edition 2021 for workspace crates
 - **Date:** 2026-12-18
