@@ -1,0 +1,28 @@
+# Rust build artifacts
+target/
+
+# Database data and snapshots
+data/
+*.snap
+*.wal
+
+# Environment & secrets
+.env
+.env.*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+bench/.venv/
+
+# Coverage & profiling
+*.profraw
+*.profdata
+lcov.info
+flamegraph.svg
+
+# OS / editor
+.DS_Store
+Thumbs.db
+
