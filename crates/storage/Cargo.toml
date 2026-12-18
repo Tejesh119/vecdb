@@ -9,3 +9,12 @@ description = "Write-ahead log (WAL) and snapshot persistence for vecdb"
 
 [lints]
 workspace = true
+
+[dependencies]
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+crc32fast.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

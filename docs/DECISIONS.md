@@ -95,5 +95,18 @@ Format: Date, Decision, Alternatives considered, Reason.
 - **Alternatives considered:** Allocating `vec![false; n]` per search; storing `Mutex<SearchScratch>` on `HnswIndex`; `RefCell` on `HnswIndex` (breaks `Sync`).
 - **Reason:** Eliminates per-search allocation and clearing while keeping `HnswIndex: Send + Sync` with zero lock contention across concurrent readers.
 
+## ADR-016: Binary-framed WAL with CRC32 and JSON payload
+- **Date:** 2026-12-18
+- **Decision:** Frame each WAL record as `b"VWL1" (4B) | payload_len (u32 LE) | crc32 (u32 LE) | seq (u64 LE) | json_payload`, where `crc32` covers `seq || json_payload`. Flush and call `sync_data()` on every append. On replay, stop cleanly at the first truncated tail or CRC/magic mismatch and truncate back to `valid_bytes`.
+- **Alternatives considered:** Pure JSON-lines without checksums; custom binary encoding for everything including arbitrary JSON payloads.
+- **Reason:** Length+CRC32 framing guarantees torn writes are detected without corrupting prior committed records, while JSON inside the frame handles optional arbitrary metadata payloads cleanly and stays debuggable.
+
+## ADR-017: Atomic temp-file-rename snapshots before WAL compaction
+- **Date:** 2026-12-18
+- **Decision:** Save snapshots (`b"VSN1"` + length + CRC32 + JSON `SnapshotData`) by writing `snapshot.snap.tmp`, calling `sync_data()`, atomically renaming to `snapshot.snap`, and only then truncating `wal.log`. Replay ignores WAL records with `seq <= snapshot.last_seq`.
+- **Alternatives considered:** Overwriting `snapshot.snap` in place; truncating WAL before snapshot rename.
+- **Reason:** Guarantees zero data loss across crashes at any point during snapshot creation (pre-rename preserves old snapshot + full WAL; post-rename skips already-snapshotted `seq` numbers).
+
+
 
 
