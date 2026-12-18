@@ -107,6 +107,13 @@ Format: Date, Decision, Alternatives considered, Reason.
 - **Alternatives considered:** Overwriting `snapshot.snap` in place; truncating WAL before snapshot rename.
 - **Reason:** Guarantees zero data loss across crashes at any point during snapshot creation (pre-rename preserves old snapshot + full WAL; post-rename skips already-snapshotted `seq` numbers).
 
+## ADR-018: Atomic batch validation and `Arc<RwLock<Database>>` in `vecdb-server`
+- **Date:** 2026-12-18
+- **Decision:** Wrap `Database` (collections map + `StorageEngine`) in `Arc<RwLock<Database>>`. In `POST /collections/{name}/vectors` batch mode, validate all items (dimensions, finiteness, duplicates against existing live IDs and within the batch itself) before logging to WAL or mutating the index.
+- **Alternatives considered:** Best-effort partial batch inserts; per-collection locks plus separate WAL mutex.
+- **Reason:** Keeps WAL and in-memory HNSW state strictly consistent under concurrent writes with simple lock ordering (impossible to deadlock) while allowing parallel read-only searches and gets.
+
+
 
 
 

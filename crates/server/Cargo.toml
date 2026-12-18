@@ -7,9 +7,29 @@ repository.workspace = true
 license.workspace = true
 description = "REST API server for vecdb built with axum and tokio"
 
+[lib]
+name = "vecdb_server"
+path = "src/lib.rs"
+
 [[bin]]
 name = "vecdb-server"
 path = "src/main.rs"
 
 [lints]
 workspace = true
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing = "0.1"
+tracing-subscriber = "0.3"
+vecdb-hnsw = { path = "../hnsw" }
+vecdb-storage = { path = "../storage" }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+tempfile.workspace = true
