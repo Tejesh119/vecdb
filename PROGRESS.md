@@ -12,10 +12,9 @@ _Last updated: 2026-12-18 by Antigravity_
 - [x] M1: Implement `FlatIndex` (contiguous `Vec<f32>`, `u32` slots, tombstones) and `SearchResult` with unit + `proptest` tests; **99.14%** line coverage on `vecdb-hnsw` (`distance.rs` 99.37%, `flat.rs` 98.94%) via `cargo llvm-cov` (commit `00c5b50`, 2026-12-18)
 
 ## In Progress (currently working on)
-- (None — M1 released and tagged `v0.1.0`; awaiting start of M2.)
+- [ ] M2 — Core HNSW index: writing `docs/M2_REQUIREMENTS.md`, ADRs, `HnswConfig`, `HnswIndex` (simple neighbor selection), unit + `proptest` + recall@10 >= 0.95 + concurrency tests, coverage check, and `v0.2.0` release.
 
 ## To Do
-- [ ] M2: HNSW insert and search with simple neighbor selection; seeded recall@10 >= 0.95 test against `FlatIndex`; concurrency test; tag `v0.2.0`
 - [ ] M3: HNSW heuristic neighbor selection (Algorithm 4), delete (tombstones), parameter tuning, reused visited-set optimization, criterion micro-benchmarks; tag `v0.3.0`
 - [ ] M4: Persistence (`crates/storage`): WAL format + fsync + replay, periodic snapshots, crash-recovery tests with truncated logs, 80%+ coverage; tag `v0.4.0`
 - [ ] M5: REST API (`crates/server`): `axum` + `tokio` implementing all 6 endpoints, `Arc<RwLock<...>>` shared state, integration tests for every endpoint; tag `v0.5.0`

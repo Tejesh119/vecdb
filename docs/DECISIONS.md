@@ -65,3 +65,16 @@ Format: Date, Decision, Alternatives considered, Reason.
 - **Alternatives considered:** Swap-remove deletion; silent overwrite.
 - **Reason:** Tombstones match the planned HNSW deletion model in M3 and preserve stable `u32` slot indices. Explicit `DuplicateId` prevents accidental silent overwrites at the index layer; upsert semantics can still be layered at the REST API level if requested later.
 
+## ADR-011: Inline deterministic `SplitMix64` PRNG for HNSW level sampling
+- **Date:** 2026-12-18
+- **Decision:** Implement a small `SplitMix64` PRNG inline in `crates/hnsw/src/hnsw.rs` (default fixed seed, customizable via `HnswIndex::with_seed`) rather than adding `rand` as a runtime dependency.
+- **Alternatives considered:** Adding the `rand` crate (`thread_rng` / `StdRng`).
+- **Reason:** Keeps `vecdb-hnsw` dependency-minimal (only `thiserror` at runtime), guarantees deterministic reproducible graph construction across runs and platforms, and simplifies recall testing and debugging.
+
+## ADR-012: Effective beam width `ef = ef_search.max(k)` and `m >= 2`
+- **Date:** 2026-12-18
+- **Decision:** Require `m >= 2` (so `ln(m) > 0` for `level_mult = 1.0 / ln(m)`), `ef_construction >= 1`, and `ef_search >= 1`. During search, use `ef = ef_search.max(k)`.
+- **Alternatives considered:** Allowing `m == 1` with a special-case constant; capping returned results at `ef_search` when `k > ef_search`.
+- **Reason:** Matches standard HNSW behavior (`hnswlib`, FAISS) and ensures queries asking for `k > ef_search` (or `k > len`) still return up to `min(k, len)` results instead of silently truncating at `ef_search`.
+
+
