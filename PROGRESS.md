@@ -16,10 +16,9 @@ _Last updated: 2026-12-18 by Antigravity_
 - [x] M2: Add recall@10 integration tests (`L2`: **1.0000**, `Cosine`: **1.0000** vs `FlatIndex` at `n=1000, d=32, M=16, efc=200, efs=128`) and `Arc<RwLock<HnswIndex>>` concurrency test; **98.82%** line coverage on `vecdb-hnsw` (`distance.rs` 99.37%, `flat.rs` 98.94%, `hnsw.rs` 98.55%) (commit `cdd8331`, 2026-12-18)
 
 ## In Progress (currently working on)
-- (None — M2 released and tagged `v0.2.0`; awaiting start of M3.)
+- [ ] M3 — HNSW heuristic neighbor selection, tombstones, flat layer-0 buffer, reused `VisitedSet`, and `criterion` micro-benchmarks (`docs/M3_REQUIREMENTS.md`, ADR-013..ADR-015, implementation, tests, bench, `v0.3.0`).
 
 ## To Do
-- [ ] M3: HNSW heuristic neighbor selection (Algorithm 4), delete (tombstones), parameter tuning, reused visited-set optimization, criterion micro-benchmarks; tag `v0.3.0`
 - [ ] M4: Persistence (`crates/storage`): WAL format + fsync + replay, periodic snapshots, crash-recovery tests with truncated logs, 80%+ coverage; tag `v0.4.0`
 - [ ] M5: REST API (`crates/server`): `axum` + `tokio` implementing all 6 endpoints, `Arc<RwLock<...>>` shared state, integration tests for every endpoint; tag `v0.5.0`
 - [ ] M6: Benchmarks vs FAISS (`IndexHNSWFlat`) and `hnswlib` in Python on SIFT1M or GloVe-100; recall-vs-QPS curve, latency percentiles, memory, build time, charts in `README.md`; tag `v0.6.0`

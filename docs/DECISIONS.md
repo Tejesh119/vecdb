@@ -77,4 +77,23 @@ Format: Date, Decision, Alternatives considered, Reason.
 - **Alternatives considered:** Allowing `m == 1` with a special-case constant; capping returned results at `ef_search` when `k > ef_search`.
 - **Reason:** Matches standard HNSW behavior (`hnswlib`, FAISS) and ensures queries asking for `k > ef_search` (or `k > len`) still return up to `min(k, len)` results instead of silently truncating at `ef_search`.
 
+## ADR-013: Heuristic neighbor selection with `keep_pruned_connections = true`
+- **Date:** 2026-12-18
+- **Decision:** Replace Algorithm 3 (simple closest-M) with Algorithm 4 (heuristic diversity selection) with `keep_pruned_connections = true`, filling unused slots from discarded candidates in ascending distance order.
+- **Alternatives considered:** Keeping simple selection; heuristic without keeping pruned connections.
+- **Reason:** Heuristic selection maintains long-range bridges across distinct clusters (improving recall on clustered/real-world data like SIFT/GloVe), while keeping pruned connections prevents low-degree disconnected nodes.
+
+## ADR-014: Flat contiguous layer-0 adjacency buffer
+- **Date:** 2026-12-18
+- **Decision:** Store layer-0 neighbor edges in a single flat `Vec<u32>` with fixed stride `m_max0` and a companion `layer0_len: Vec<u32>`. Store upper layers (`>= 1`) separately in `upper_neighbors: Vec<Vec<Vec<u32>>>` (empty for level-0 nodes).
+- **Alternatives considered:** Keeping `Vec<Vec<Vec<u32>>>` for all layers.
+- **Reason:** Layer 0 contains 100% of nodes and dominates traversal time. Flattening it removes `N` per-node heap allocations, improves cache locality, and matches contiguous `Vec<f32>` vector storage.
+
+## ADR-015: Generation-stamped `VisitedSet` with `thread_local!` reader scratch
+- **Date:** 2026-12-18
+- **Decision:** Use a generation-stamped `VisitedSet` (`marks: Vec<u32>`, `generation: u32`) and reusable `BinaryHeap`s inside `SearchScratch`. Writers reuse an internal `write_scratch`; readers reuse a `thread_local!` `RefCell<SearchScratch>` (and callers can also pass `&mut SearchScratch` to `search_with_scratch`).
+- **Alternatives considered:** Allocating `vec![false; n]` per search; storing `Mutex<SearchScratch>` on `HnswIndex`; `RefCell` on `HnswIndex` (breaks `Sync`).
+- **Reason:** Eliminates per-search allocation and clearing while keeping `HnswIndex: Send + Sync` with zero lock contention across concurrent readers.
+
+
 
