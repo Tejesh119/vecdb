@@ -9,13 +9,9 @@ _Last updated: 2026-12-18 by Antigravity_
 - [x] M0: Add `docs/M0_REQUIREMENTS.md`, `docs/DECISIONS.md`, `README.md`, `PROGRESS.md`, and `HANDOFF.md`; tag `v0.0.0` and push to `origin` (2026-12-18)
 
 ## In Progress (currently working on)
-- (None — M0 released; awaiting start of M1.)
+- [ ] M1 — Distance metrics and `FlatIndex`: writing `docs/M1_REQUIREMENTS.md`, ADRs, `VecDbError`, `DistanceMetric`, `FlatIndex`, unit + `proptest` tests, and verifying 80%+ coverage.
 
 ## To Do
-- [ ] M1: Write `docs/M1_REQUIREMENTS.md` (acceptance criteria & API sketch for distance metrics and flat index)
-- [ ] M1: Add `thiserror` and `proptest` to `crates/hnsw` and implement `DistanceMetric` (`L2`, `Cosine`, `Dot`) + `VecDbError` with validation (NaN/inf, dim mismatch, zero-vector cosine)
-- [ ] M1: Implement `FlatIndex` backed by contiguous `Vec<f32>` storage with insert, get, delete, search, len, and unit + property-based tests (target 80%+ line coverage)
-- [ ] M1: Release M1 (coverage report via `cargo-llvm-cov`, review, merge, update logs, tag `v0.1.0`, push)
 - [ ] M2: HNSW insert and search with simple neighbor selection; seeded recall@10 >= 0.95 test against `FlatIndex`; concurrency test; tag `v0.2.0`
 - [ ] M3: HNSW heuristic neighbor selection (Algorithm 4), delete (tombstones), parameter tuning, reused visited-set optimization, criterion micro-benchmarks; tag `v0.3.0`
 - [ ] M4: Persistence (`crates/storage`): WAL format + fsync + replay, periodic snapshots, crash-recovery tests with truncated logs, 80%+ coverage; tag `v0.4.0`

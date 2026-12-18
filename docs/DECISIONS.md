@@ -46,3 +46,22 @@ Format: Date, Decision, Alternatives considered, Reason.
 - **Decision:** Track source, config, docs, and `.sh` scripts with LF endings (`*.ps1` with CRLF).
 - **Alternatives considered:** Rely on per-machine `core.autocrlf`.
 - **Reason:** Prevents CRLF breakage in `scripts/check.sh` when executed via Git Bash or WSL.
+
+## ADR-008: Lower-is-closer distance convention and squared L2
+- **Date:** 2026-12-18
+- **Decision:** Across all metrics, lower returned distance means closer/more similar: `L2` computes **squared Euclidean** distance, `Cosine` computes `1.0 - cosine_similarity` clamped to `[0.0, 2.0]`, and `Dot` computes `-dot(a, b)`.
+- **Alternatives considered:** Euclidean `sqrt` for L2; returning raw similarity for Cosine/Dot with metric-specific heap ordering.
+- **Reason:** Squared L2 avoids `sqrt` in hot loops and matches FAISS (`IndexHNSWFlat`) and `hnswlib` (`l2` space) for apples-to-apples M6 benchmarks. A single min-distance convention keeps HNSW traversal heaps uniform without branching.
+
+## ADR-009: Zero vectors with Cosine return distance `1.0`
+- **Date:** 2026-12-18
+- **Decision:** Finite vectors containing all zeros are accepted by `validate_vector`. When computing `Cosine` distance and either vector has zero norm, return `1.0` (orthogonal/neutral distance) instead of `NaN` or an error.
+- **Alternatives considered:** Rejecting zero vectors on insert/search; returning `NaN`.
+- **Reason:** Rejecting zero vectors is overly rigid for sparse/uninitialized embeddings, while `NaN` breaks total ordering and corrupts HNSW heaps. Returning `1.0` keeps distances finite, bounded in `[0.0, 2.0]`, and deterministic. `NaN`/`inf` inputs are still strictly rejected.
+
+## ADR-010: Reject duplicate live IDs in `FlatIndex` and use tombstones on delete
+- **Date:** 2026-12-18
+- **Decision:** `FlatIndex::insert` rejects duplicate *live* IDs with `VecDbError::DuplicateId`. `FlatIndex::delete` marks the slot as a tombstone (`deleted[slot] = true`) and removes the ID from `id_to_slot`, allowing future re-insertion under that ID while keeping existing `u32` slot indices stable.
+- **Alternatives considered:** Swap-remove deletion; silent overwrite.
+- **Reason:** Tombstones match the planned HNSW deletion model in M3 and preserve stable `u32` slot indices. Explicit `DuplicateId` prevents accidental silent overwrites at the index layer; upsert semantics can still be layered at the REST API level if requested later.
+
