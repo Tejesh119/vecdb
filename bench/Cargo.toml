@@ -5,14 +5,22 @@ edition.workspace = true
 authors.workspace = true
 repository.workspace = true
 license.workspace = true
-description = "Criterion micro-benchmarks for vecdb-hnsw"
+description = "Criterion micro-benchmarks and comparison CLI for vecdb-hnsw"
 
 [lints]
 workspace = true
 
+[dependencies]
+vecdb-hnsw = { path = "../crates/hnsw" }
+serde.workspace = true
+serde_json.workspace = true
+
+[[bin]]
+name = "vecdb-bench-cli"
+path = "src/bin/vecdb_bench_cli.rs"
+
 [dev-dependencies]
 criterion = "0.5"
-vecdb-hnsw = { path = "../crates/hnsw" }
 
 [[bench]]
 name = "hnsw_bench"

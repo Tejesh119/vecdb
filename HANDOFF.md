@@ -8,10 +8,10 @@ Persistence uses a write-ahead log (WAL) plus periodic snapshots, and the server
 The project follows a strict SDLC with short-lived branches, Conventional Commits, automated quality gates, and M0–M7 milestones.
 
 ## 2. Current Status
-- **Milestone:** M5 (REST API with `axum` + `tokio`) — **complete**, tagged `v0.5.0`
-- **Branch:** `main` (fast-forward merged from `feat/m5-rest-api`)
-- **Last commit hash:** `ca3df04` (followed by M5 docs commit carrying tag `v0.5.0`)
-- **Is `main` green?** Yes — 47/47 tests pass, `clippy -D warnings` clean, **98.99%** coverage on `vecdb-hnsw` and **98.04%** on `vecdb-storage`.
+- **Milestone:** M6 (Benchmarks vs FAISS & hnswlib) — **complete**, tagged `v0.6.0`
+- **Branch:** `main` (fast-forward merged from `feat/m6-benchmarks`)
+- **Last commit hash:** see `git log -1` (tag `v0.6.0`)
+- **Is `main` green?** Yes — 47/47 tests pass, `clippy -D warnings` clean, **98.99%** coverage on `vecdb-hnsw`, **98.04%** on `vecdb-storage`, real SIFT1M (`N=50,000`) benchmarks complete.
 
 ## 3. Architecture
 Workspace crates:
