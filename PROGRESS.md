@@ -10,9 +10,13 @@ _Last updated: 2026-12-18 by Antigravity_
 - [x] M1: Write `docs/M1_REQUIREMENTS.md` and record ADR-008..ADR-010 (squared L2, zero-vector cosine, duplicate-ID/tombstone policy) (commit `088b038`, 2026-12-18)
 - [x] M1: Implement `VecDbError` (`thiserror`), `validate_vector`, and `DistanceMetric` (`L2`, `Cosine`, `Dot`) with unit + `proptest` tests (commit `178ca53`, 2026-12-18)
 - [x] M1: Implement `FlatIndex` (contiguous `Vec<f32>`, `u32` slots, tombstones) and `SearchResult` with unit + `proptest` tests; **99.14%** line coverage on `vecdb-hnsw` (`distance.rs` 99.37%, `flat.rs` 98.94%) via `cargo llvm-cov` (commit `00c5b50`, 2026-12-18)
+- [x] M2: Write `docs/M2_REQUIREMENTS.md` and record ADR-011..ADR-012 (inline `SplitMix64` RNG, `m >= 2` and `ef = ef_search.max(k)`) (commit `cf88d58`, 2026-12-18)
+- [x] M2: Add `VecDbError::InvalidConfig` variant (commit `108db4e`, 2026-12-18)
+- [x] M2: Implement `HnswConfig` and `HnswIndex` (contiguous `Vec<f32>`, `u32` graph edges, simple neighbor selection Algorithm 3) with unit + `proptest` tests (commit `a9c238c`, 2026-12-18)
+- [x] M2: Add recall@10 integration tests (`L2`: **1.0000**, `Cosine`: **1.0000** vs `FlatIndex` at `n=1000, d=32, M=16, efc=200, efs=128`) and `Arc<RwLock<HnswIndex>>` concurrency test; **98.82%** line coverage on `vecdb-hnsw` (`distance.rs` 99.37%, `flat.rs` 98.94%, `hnsw.rs` 98.55%) (commit `cdd8331`, 2026-12-18)
 
 ## In Progress (currently working on)
-- [ ] M2 — Core HNSW index: writing `docs/M2_REQUIREMENTS.md`, ADRs, `HnswConfig`, `HnswIndex` (simple neighbor selection), unit + `proptest` + recall@10 >= 0.95 + concurrency tests, coverage check, and `v0.2.0` release.
+- (None — M2 released and tagged `v0.2.0`; awaiting start of M3.)
 
 ## To Do
 - [ ] M3: HNSW heuristic neighbor selection (Algorithm 4), delete (tombstones), parameter tuning, reused visited-set optimization, criterion micro-benchmarks; tag `v0.3.0`

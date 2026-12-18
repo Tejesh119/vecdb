@@ -7,33 +7,35 @@ with simple neighbor selection (Algorithm 3 from Malkov & Yashunin), and verify
 recall@10 >= 0.95 against `FlatIndex` on a deterministic seeded dataset.
 
 ## Acceptance Criteria
-- [ ] `VecDbError::InvalidConfig { param, reason }` validates `dim > 0`,
+- [x] `VecDbError::InvalidConfig { param, reason }` validates `dim > 0`,
       `m >= 2`, `ef_construction >= 1`, `ef_search >= 1`, and checked `m * 2`.
-- [ ] `HnswConfig` captures `(dim, metric, m, ef_construction, ef_search)`.
-- [ ] `HnswIndex` stores all vectors in one contiguous `Vec<f32>` and represents
+- [x] `HnswConfig` captures `(dim, metric, m, ef_construction, ef_search)`.
+- [x] `HnswIndex` stores all vectors in one contiguous `Vec<f32>` and represents
       graph edges as `u32` internal node indices (no pointers).
-- [ ] Level sampling uses an inline deterministic `SplitMix64` PRNG with
+- [x] Level sampling uses an inline deterministic `SplitMix64` PRNG with
       `level_mult = 1.0 / ln(m)` and a configurable seed (`with_seed`).
-- [ ] `insert(id, vector)` validates dimension/finiteness, rejects duplicate IDs
+- [x] `insert(id, vector)` validates dimension/finiteness, rejects duplicate IDs
       with `DuplicateId`, performs greedy upper-layer descent, `search_layer`
       beam search, and bidirectional connections using simple neighbor selection
       (`select_neighbors_simple`).
-- [ ] `search(query, k)` and `search_with_ef(query, k, ef_search)` use
+- [x] `search(query, k)` and `search_with_ef(query, k, ef_search)` use
       `ef = ef_search.max(k)`, skip nothing yet (deletion/tombstones land in M3),
       and return up to `min(k, len)` results sorted deterministically by
       `(distance asc, id asc)`.
-- [ ] Zero `unwrap()` calls in library code (`#![deny(clippy::unwrap_used)]`).
-- [ ] Unit tests cover edge cases: invalid config, empty index, single vector,
+- [x] Zero `unwrap()` calls in library code (`#![deny(clippy::unwrap_used)]`).
+- [x] Unit tests cover edge cases: invalid config, empty index, single vector,
       duplicate ID, dim mismatch, `NaN`/`inf`, `k == 0`, `k > len`,
       `ef_search < k`, zero vectors with cosine, and `L2`/`Cosine`/`Dot` metrics.
-- [ ] Property-based tests (`proptest`) verify `HnswIndex` search invariants
+- [x] Property-based tests (`proptest`) verify `HnswIndex` search invariants
       (sorted results, unique IDs, exact self-match, retrievability via `get`).
-- [ ] Integration test `crates/hnsw/tests/recall.rs` asserts **recall@10 >= 0.95**
-      against `FlatIndex` on a seeded random dataset (for `L2` and `Cosine`).
-- [ ] Concurrency test runs parallel searches while inserts occur via
+- [x] Integration test `crates/hnsw/tests/recall.rs` asserts **recall@10 >= 0.95**
+      against `FlatIndex` on a seeded random dataset (actual: **1.0000** for both
+      `L2` and `Cosine`).
+- [x] Concurrency test runs parallel searches while inserts occur via
       `Arc<RwLock<HnswIndex>>` with no panics and no deadlocks.
-- [ ] Line coverage on `vecdb-hnsw` remains **>= 80%**.
-- [ ] Quality gate passes; merged to `main`, tagged `v0.2.0`, and pushed.
+- [x] Line coverage on `vecdb-hnsw` remains **>= 80%** (actual: **98.82%** via
+      `cargo llvm-cov`).
+- [x] Quality gate passes; merged to `main`, tagged `v0.2.0`, and pushed.
 
 ## API Sketch
 ```rust

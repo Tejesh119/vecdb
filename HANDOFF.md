@@ -8,10 +8,10 @@ Persistence uses a write-ahead log (WAL) plus periodic snapshots, and the server
 The project follows a strict SDLC with short-lived branches, Conventional Commits, automated quality gates, and M0–M7 milestones.
 
 ## 2. Current Status
-- **Milestone:** M1 (Distance metrics & `FlatIndex`) — **complete**, tagged `v0.1.0`
-- **Branch:** `main` (fast-forward merged from `feat/m1-metrics-and-flat-index`)
-- **Last commit hash:** `00c5b50` (followed by the M1 docs commit carrying tag `v0.1.0`)
-- **Is `main` green?** Yes — 18/18 tests pass, `clippy -D warnings` clean, **99.14%** line coverage on `vecdb-hnsw` (`distance.rs` 99.37%, `flat.rs` 98.94%).
+- **Milestone:** M2 (Core HNSW index) — **complete**, tagged `v0.2.0`
+- **Branch:** `main` (fast-forward merged from `feat/m2-hnsw-core`)
+- **Last commit hash:** `cdd8331` (followed by the M2 docs commit carrying tag `v0.2.0`)
+- **Is `main` green?** Yes — 29/29 tests pass, `clippy -D warnings` clean, **1.0000 recall@10** (L2 & Cosine), **98.82%** line coverage on `vecdb-hnsw`.
 
 ## 3. Architecture
 Workspace crates:
@@ -37,6 +37,8 @@ See [docs/DECISIONS.md](docs/DECISIONS.md) for the full log:
 - **ADR-008:** Uniform lower-is-closer distance convention; `L2` is squared Euclidean (matches FAISS/hnswlib), `Cosine` is `1 - cos_sim` clamped to `[0, 2]`, `Dot` is `-dot(a, b)`.
 - **ADR-009:** Finite zero vectors are valid and yield `1.0` cosine distance (never `NaN`); `NaN`/`inf` are strictly rejected.
 - **ADR-010:** `FlatIndex::insert` rejects duplicate live IDs (`DuplicateId`) and uses tombstones on `delete` so `u32` slot indices stay stable while freed IDs can be re-inserted.
+- **ADR-011:** Inline deterministic `SplitMix64` PRNG for HNSW level sampling (no extra runtime crate; reproducible graph builds via `with_seed`).
+- **ADR-012:** Require `m >= 2` (so `ln(m) > 0`), `ef_construction >= 1`, `ef_search >= 1`; use effective beam width `ef = ef_search.max(k)`.
 
 ## 5. Conventions
 - **Errors:** Use `thiserror` in libraries; no `unwrap()` in library code (`#![deny(clippy::unwrap_used)]`).
@@ -70,9 +72,9 @@ bench\.venv\Scripts\python.exe -c "import numpy, matplotlib, faiss, hnswlib; pri
 - `cargo-flamegraph` on Windows uses ETW/`blondie` and may require an elevated shell or WSL for full symbols (M7).
 
 ## 8. Immediate Next Steps
-1. Create `docs/M2_REQUIREMENTS.md` defining acceptance criteria and API sketch for `HnswIndex` (`m`, `ef_construction`, `ef_search`, deterministic seeded RNG level sampling, simple neighbor selection Algorithm 3).
-2. Create branch `feat/m2-hnsw-core`, implement `crates/hnsw/src/hnsw.rs` (contiguous `Vec<f32>`, `u32` adjacency lists per layer, greedy upper-layer descent, `search_layer` with min/max `BinaryHeap`), and re-export from `crates/hnsw/src/lib.rs`.
-3. Add unit tests, `proptest` invariants, an integration test in `crates/hnsw/tests/recall.rs` asserting `recall@10 >= 0.95` vs `FlatIndex` on a seeded random dataset, and a concurrency test (`Arc<RwLock<HnswIndex>>` with parallel searches + inserts); verify 80%+ coverage, update docs, merge, tag `v0.2.0`, and push.
+1. Create `docs/M3_REQUIREMENTS.md` covering heuristic neighbor selection (Algorithm 4 with `extend_candidates` / `keep_pruned_connections`), tombstone deletion (`delete` + re-insert + search filtering), reused generation-stamped `VisitedSet`, and `criterion` micro-benchmarks.
+2. Create branch `feat/m3-hnsw-heuristic-and-delete`, update `crates/hnsw/src/hnsw.rs` with heuristic neighbor selection, tombstones, and reused `VisitedSet` (using interior-safe API or `search_with_scratch` / `RefCell`? — keep `HnswIndex: Sync` for `Arc<RwLock<HnswIndex>>` by using thread-local or caller-passed scratch buffer, NOT `RefCell`!).
+3. Add unit/integration tests for deletion, re-insertion, tombstones-at-entry-point edge case, clustered recall@10 with heuristic vs simple selection, and `bench/` criterion micro-benchmark; verify 80%+ coverage, merge, tag `v0.3.0`, and push.
 
 ## 9. Open Questions
 - Should the GitHub repository `https://github.com/Tejesh119/vecdb` stay **private** or be changed to **public**?
