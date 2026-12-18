@@ -9,3 +9,9 @@ description = "Pure HNSW and flat vector index library for vecdb (no I/O)"
 
 [lints]
 workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

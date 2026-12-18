@@ -6,3 +6,9 @@
 
 #![deny(clippy::unwrap_used)]
 #![warn(missing_docs)]
+
+pub mod distance;
+pub mod error;
+
+pub use distance::{validate_vector, DistanceMetric};
+pub use error::VecDbError;
