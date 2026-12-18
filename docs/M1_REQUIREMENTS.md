@@ -7,13 +7,13 @@ and a brute-force `FlatIndex` backed by contiguous `Vec<f32>` storage inside
 for HNSW recall testing in M2+.
 
 ## Acceptance Criteria
-- [ ] `VecDbError` implemented with `thiserror` covering:
+- [x] `VecDbError` implemented with `thiserror` covering:
   - `InvalidDimension(usize)` (e.g., `dim == 0`)
   - `DimensionMismatch { expected: usize, actual: usize }`
   - `NonFiniteValue { index: usize, value: f32 }`
   - `DuplicateId(u64)`
   - `CapacityExceeded` (slot count exceeds `u32::MAX`)
-- [ ] `DistanceMetric` enum (`L2`, `Cosine`, `Dot`):
+- [x] `DistanceMetric` enum (`L2`, `Cosine`, `Dot`):
   - Lower distance always means closer/more similar across all metrics.
   - `L2`: squared Euclidean distance (matches FAISS / hnswlib; avoids `sqrt`).
   - `Cosine`: `1.0 - dot / (||a|| * ||b||)` clamped to `[0.0, 2.0]`; returns
@@ -21,7 +21,7 @@ for HNSW recall testing in M2+.
   - `Dot`: negative inner product (`-dot(a, b)`).
   - `distance(a, b)` validates matching length and finite values.
   - `validate_vector(v, expected_dim)` rejects length mismatch and `NaN`/`inf`.
-- [ ] `FlatIndex`:
+- [x] `FlatIndex`:
   - Stores all vectors in one contiguous `Vec<f32>`; internal slot IDs are `u32`.
   - Public API: `new`, `dim`, `metric`, `len`, `is_empty`, `contains`,
     `insert`, `get`, `delete`, `search`.
@@ -30,16 +30,16 @@ for HNSW recall testing in M2+.
   - `search(query, k)` validates query dimension/finiteness, skips deleted
     entries, returns at most `min(k, len)` results sorted deterministically by
     `(distance asc, id asc)`.
-- [ ] Zero `unwrap()` calls in library code (`#![deny(clippy::unwrap_used)]`).
-- [ ] All public items documented (`#![warn(missing_docs)]`).
-- [ ] Edge cases tested: empty index, single vector, duplicate IDs, dim
+- [x] Zero `unwrap()` calls in library code (`#![deny(clippy::unwrap_used)]`).
+- [x] All public items documented (`#![warn(missing_docs)]`).
+- [x] Edge cases tested: empty index, single vector, duplicate IDs, dim
       mismatch, `k == 0`, `k > len`, `NaN`/`+inf`/`-inf`, cosine with zero
       vectors, delete missing/double-delete/re-insert.
-- [ ] Property-based tests (`proptest`) verify distance and `FlatIndex`
+- [x] Property-based tests (`proptest`) verify distance and `FlatIndex`
       invariants.
-- [ ] Line coverage on `vecdb-hnsw` is **>= 80%** (verified with
+- [x] Line coverage on `vecdb-hnsw` is **>= 80%** (actual: **99.14%** via
       `cargo llvm-cov`).
-- [ ] Quality gate passes; merged to `main`, tagged `v0.1.0`, and pushed.
+- [x] Quality gate passes; merged to `main`, tagged `v0.1.0`, and pushed.
 
 ## API Sketch
 ```rust

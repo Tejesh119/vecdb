@@ -8,10 +8,10 @@ Persistence uses a write-ahead log (WAL) plus periodic snapshots, and the server
 The project follows a strict SDLC with short-lived branches, Conventional Commits, automated quality gates, and M0–M7 milestones.
 
 ## 2. Current Status
-- **Milestone:** M0 (Repo setup) — **complete**, tagged `v0.0.0`
-- **Branch:** `main` (fast-forward merged from `chore/m0-workspace-setup`)
-- **Last commit hash:** `ecc4389` (followed by the M0 docs commit carrying tag `v0.0.0`)
-- **Is `main` green?** Yes — both `.\scripts\check.ps1` and `scripts/check.sh` pass with zero warnings and zero errors.
+- **Milestone:** M1 (Distance metrics & `FlatIndex`) — **complete**, tagged `v0.1.0`
+- **Branch:** `main` (fast-forward merged from `feat/m1-metrics-and-flat-index`)
+- **Last commit hash:** `00c5b50` (followed by the M1 docs commit carrying tag `v0.1.0`)
+- **Is `main` green?** Yes — 18/18 tests pass, `clippy -D warnings` clean, **99.14%** line coverage on `vecdb-hnsw` (`distance.rs` 99.37%, `flat.rs` 98.94%).
 
 ## 3. Architecture
 Workspace crates:
@@ -34,6 +34,9 @@ See [docs/DECISIONS.md](docs/DECISIONS.md) for the full log:
 - **ADR-005:** Both `scripts/check.sh` and `scripts/check.ps1` provided because `bash` resolves to WSL on this Windows host while native builds use MSVC.
 - **ADR-006:** `cargo-llvm-cov` (`0.9.4`) used for coverage because `cargo-tarpaulin` is Linux-only.
 - **ADR-007:** `.gitattributes` enforces LF line endings so shell scripts remain valid under Git Bash/WSL.
+- **ADR-008:** Uniform lower-is-closer distance convention; `L2` is squared Euclidean (matches FAISS/hnswlib), `Cosine` is `1 - cos_sim` clamped to `[0, 2]`, `Dot` is `-dot(a, b)`.
+- **ADR-009:** Finite zero vectors are valid and yield `1.0` cosine distance (never `NaN`); `NaN`/`inf` are strictly rejected.
+- **ADR-010:** `FlatIndex::insert` rejects duplicate live IDs (`DuplicateId`) and uses tombstones on `delete` so `u32` slot indices stay stable while freed IDs can be re-inserted.
 
 ## 5. Conventions
 - **Errors:** Use `thiserror` in libraries; no `unwrap()` in library code (`#![deny(clippy::unwrap_used)]`).
@@ -67,9 +70,9 @@ bench\.venv\Scripts\python.exe -c "import numpy, matplotlib, faiss, hnswlib; pri
 - `cargo-flamegraph` on Windows uses ETW/`blondie` and may require an elevated shell or WSL for full symbols (M7).
 
 ## 8. Immediate Next Steps
-1. Create `docs/M1_REQUIREMENTS.md` defining acceptance criteria, error enum, distance metric semantics (including zero vectors with cosine and NaN/inf rejection), and `FlatIndex` API signatures.
-2. Create branch `feat/m1-metrics-and-flat-index`, add `thiserror` and `proptest` to `crates/hnsw/Cargo.toml`, and implement `crates/hnsw/src/error.rs` and `crates/hnsw/src/distance.rs` with unit and `proptest` tests.
-3. Implement `crates/hnsw/src/flat.rs` (`FlatIndex`) backed by contiguous `Vec<f32>`, wire exports in `crates/hnsw/src/lib.rs`, verify 80%+ coverage via `cargo llvm-cov`, update `PROGRESS.md` and `HANDOFF.md`, merge to `main`, tag `v0.1.0`, and push.
+1. Create `docs/M2_REQUIREMENTS.md` defining acceptance criteria and API sketch for `HnswIndex` (`m`, `ef_construction`, `ef_search`, deterministic seeded RNG level sampling, simple neighbor selection Algorithm 3).
+2. Create branch `feat/m2-hnsw-core`, implement `crates/hnsw/src/hnsw.rs` (contiguous `Vec<f32>`, `u32` adjacency lists per layer, greedy upper-layer descent, `search_layer` with min/max `BinaryHeap`), and re-export from `crates/hnsw/src/lib.rs`.
+3. Add unit tests, `proptest` invariants, an integration test in `crates/hnsw/tests/recall.rs` asserting `recall@10 >= 0.95` vs `FlatIndex` on a seeded random dataset, and a concurrency test (`Arc<RwLock<HnswIndex>>` with parallel searches + inserts); verify 80%+ coverage, update docs, merge, tag `v0.2.0`, and push.
 
 ## 9. Open Questions
 - Should the GitHub repository `https://github.com/Tejesh119/vecdb` stay **private** or be changed to **public**?

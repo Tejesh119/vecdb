@@ -6,10 +6,13 @@ _Last updated: 2026-12-18 by Antigravity_
 - [x] Create private GitHub remote `https://github.com/Tejesh119/vecdb` and set `origin` (2026-12-18)
 - [x] M0: Scaffold Cargo workspace (`vecdb-hnsw`, `vecdb-storage`, `vecdb-server`), `.gitattributes`, and `bench/README.md` (commit `e5fdc09`, 2026-12-18)
 - [x] M0: Add quality gate scripts `scripts/check.sh` and `scripts/check.ps1` and verify both pass (commit `ecc4389`, 2026-12-18)
-- [x] M0: Add `docs/M0_REQUIREMENTS.md`, `docs/DECISIONS.md`, `README.md`, `PROGRESS.md`, and `HANDOFF.md`; tag `v0.0.0` and push to `origin` (2026-12-18)
+- [x] M0: Add `docs/M0_REQUIREMENTS.md`, `docs/DECISIONS.md`, `README.md`, `PROGRESS.md`, and `HANDOFF.md`; tag `v0.0.0` and push to `origin` (commit `b531024`, 2026-12-18)
+- [x] M1: Write `docs/M1_REQUIREMENTS.md` and record ADR-008..ADR-010 (squared L2, zero-vector cosine, duplicate-ID/tombstone policy) (commit `088b038`, 2026-12-18)
+- [x] M1: Implement `VecDbError` (`thiserror`), `validate_vector`, and `DistanceMetric` (`L2`, `Cosine`, `Dot`) with unit + `proptest` tests (commit `178ca53`, 2026-12-18)
+- [x] M1: Implement `FlatIndex` (contiguous `Vec<f32>`, `u32` slots, tombstones) and `SearchResult` with unit + `proptest` tests; **99.14%** line coverage on `vecdb-hnsw` (`distance.rs` 99.37%, `flat.rs` 98.94%) via `cargo llvm-cov` (commit `00c5b50`, 2026-12-18)
 
 ## In Progress (currently working on)
-- [ ] M1 — Distance metrics and `FlatIndex`: writing `docs/M1_REQUIREMENTS.md`, ADRs, `VecDbError`, `DistanceMetric`, `FlatIndex`, unit + `proptest` tests, and verifying 80%+ coverage.
+- (None — M1 released and tagged `v0.1.0`; awaiting start of M2.)
 
 ## To Do
 - [ ] M2: HNSW insert and search with simple neighbor selection; seeded recall@10 >= 0.95 test against `FlatIndex`; concurrency test; tag `v0.2.0`
