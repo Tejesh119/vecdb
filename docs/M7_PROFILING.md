@@ -1,29 +1,45 @@
-# Profiling Notes (`M7`)
+# Profiling Notes (`M7` & `C2` Build-Time Investigation)
 
 ## Environment Finding
-`cargo-flamegraph` (`0.6.15`) is installed on this Windows host, but Windows
-ETW sampling (`blondie`) requires an elevated Administrator shell. Because this
-session ran non-elevated, a live flamegraph SVG was not generated automatically.
+- `cargo-flamegraph` (`0.6.15`) is installed, but Windows ETW sampling (`blondie`)
+  requires an elevated Administrator shell; `samply` is not installed.
+- To get accurate, reproducible hotspot numbers non-elevated on native Windows,
+  we ran a standalone phase-instrumented release profiler (`-O -C target-cpu=native`)
+  mirroring `HnswIndex::insert` on **20,000 real SIFT1M vectors** (`d=128, M=16, efC=100`).
 
-## How to Capture a Flamegraph Locally
+## Pre-Optimization Build Hotspot Breakdown (C2 Baseline)
 
-### Windows (elevated PowerShell / Administrator)
-```powershell
-cargo flamegraph --bin vecdb-bench-cli -- --dir data/bench_export --n 20000 --q 500 --dim 128 --k 10 --m 16 --efc 100 --ef-list 64
+```text
+Total: 9.907s (N=20,000, d=128, M=16, efC=100)
+  greedy_upper:      0.111s ( 1.1%)
+  search_layer:      2.160s (21.8%)  dist_calls =  18,694,034
+  select_heur:       0.387s ( 3.9%)  dist_calls =   5,181,085
+  add_reverse_edge:  7.238s (73.1%)  dist_calls = 106,203,634   prunes = 659,456
 ```
 
-### WSL / Linux (`perf`)
-```bash
-cargo flamegraph --bin vecdb-bench-cli -- --dir data/bench_export --n 20000 --q 500 --dim 128 --k 10 --m 16 --efc 100 --ef-list 64
-```
+Full SIFT 50k baseline (`vecdb-bench-cli`, `lto="fat"`, `codegen-units=1`,
+`RUSTFLAGS="-C target-cpu=native"`):
+- **Build time:** `29.25 s` (vs FAISS `5.26 s`, hnswlib `4.39 s`)
+- **Recall@10 @ `ef=64`:** `0.9932` (`QPS = 5,339`)
 
-## Observed Bottlenecks (from M6 Benchmarks)
-From comparing `vecdb` against SIMD-tuned C++ `FAISS` (`IndexHNSWFlat`) and
-`hnswlib` on `N=50,000, dim=128, M=16, efC=100`:
-- **Query latency (~1.7–2.1x slower than C++):** Scalar `f32` loop in
-  `crates/hnsw/src/distance.rs` lacks explicit AVX2/FMA intrinsics.
-- **Build time (~9x slower than C++):** `select_neighbors_heuristic` runs
-  repeated pairwise distance calls without SIMD and reallocates temporary
-  `Vec`s on each node insertion (`std::vec::Vec` inside
-  `select_neighbors_heuristic` and `add_reverse_edge`). Reusing scratch buffers
-  on `insert` and adding AVX2/FMA kernels are the highest-leverage next steps.
+## Top Hotspots Identified
+1. **`add_reverse_edge` dominates build time (73.1%, 106.2M distance calls, 659k prunes):**
+   - Root cause: `insert` selected `max_m = m_max0 = 32` neighbors on layer 0
+     instead of `m = 16` (HNSW Algorithm 1 selects `M` neighbors and uses
+     `M_max0 = 2 * M` only as the **maximum degree cap** before pruning).
+     Connecting 32 outgoing edges per insert immediately saturates layer-0
+     nodes, triggering ~33 full `O(M_max0^2)` heuristic prunes per insert!
+2. **Per-insert heap allocations inside `search_layer` / `select_neighbors_heuristic` / `add_reverse_edge`:**
+   - Every layer allocates fresh `sorted: Vec<Candidate>`, `selected: Vec<u32>`,
+     `discarded: Vec<u32>`, and `scored: Vec<Candidate>` on every prune.
+3. **Scalar `f32` distance kernels (addressed in C3):**
+   - Pure scalar loop lacks AVX2+FMA vectorization (affects both search and
+     build distance calls).
+
+## Planned One-Change-Per-Commit Fixes (C2)
+1. **Fix #1:** Select `config.m` neighbors per inserted node on all layers
+   (keeping `m_max0 = 2 * m` as layer-0 reverse-edge prune cap — matching HNSW
+   Algorithm 1, FAISS, and hnswlib). Re-measure build time & recall@10.
+2. **Fix #2:** Reuse scratch buffers (`sorted`, `selected`, `discarded`,
+   `scored`) in `SearchScratch` / `write_scratch` to remove per-insert/per-prune
+   allocations. Re-measure build time & recall@10.
