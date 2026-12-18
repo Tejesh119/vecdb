@@ -1,0 +1,19 @@
+[package]
+name = "vecdb-bench"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+license.workspace = true
+description = "Criterion micro-benchmarks for vecdb-hnsw"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+criterion = "0.5"
+vecdb-hnsw = { path = "../crates/hnsw" }
+
+[[bench]]
+name = "hnsw_bench"
+harness = false
