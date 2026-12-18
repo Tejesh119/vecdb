@@ -20,13 +20,14 @@ _Last updated: 2026-12-18 by Antigravity_
 - [x] M3: Add `vecdb-bench` criterion harness (`n=5000, d=64, k=10, M=16, efc=128` L2 release): `flat_exact` **422.6 µs**, `hnsw_ef32_scratch` **76.1 µs** (5.6x faster), `hnsw_ef64_scratch` **115.6 µs** (3.7x), `hnsw_ef128_scratch` **200.1 µs** (2.1x) (commit `766ab3a`, 2026-12-18)
 - [x] M4: Implement `vecdb-storage` (`Wal`, `snapshot`, `StorageEngine`) with CRC32 framing, atomic temp+rename snapshots, crash-recovery tests; **98.04%** line coverage (`engine.rs` 98.55%, `snapshot.rs` 97.60%, `wal.rs` 98.17%) via `cargo llvm-cov` (commit `1fbd5e2`, 2026-12-18)
 - [x] M5: Implement `vecdb-server` (`axum 0.8` + `tokio`) with all 6 REST endpoints + `/health`, atomic batch validation, `Arc<RwLock<Database>>`, WAL/auto-snapshot persistence, and restart recovery integration tests; 47/47 workspace tests pass (commit `ca3df04`, 2026-12-18)
-- [x] M6: Benchmark `vecdb` vs `FAISS (IndexHNSWFlat)` and `hnswlib` on SIFT1M prefix (`N=50,000, d=128, Q=1,000, M=16, efC=100`); `vecdb` hits **0.9932 recall@10 @ 4,789 QPS** (ef=64), ~1.7–2.1x slower query and ~9x slower build than SIMD C++; charts saved to `docs/bench_recall_qps.png` and `docs/bench_latency.png` (tag `v0.6.0`, 2026-12-18)
+- [x] M6: Benchmark `vecdb` vs `FAISS (IndexHNSWFlat)` and `hnswlib` on SIFT1M prefix (`N=50,000, d=128, Q=1,000, M=16, efC=100`); `vecdb` hits **0.9932 recall@10 @ 4,789 QPS** (ef=64), ~1.7–2.1x slower query and ~9x slower build than SIMD C++; charts saved to `docs/bench_recall_qps.png` and `docs/bench_latency.png` (commit `49c7a9b`, tag `v0.6.0`, 2026-12-18)
+- [x] M7: Polish `README.md` with architecture, REST examples, benchmark table & charts; add `docs/M7_PROFILING.md`; bump workspace version to `1.0.0`; run final quality gate and tag `v1.0.0` (2026-12-18)
 
 ## In Progress (currently working on)
-- [ ] M7 — Polish: README with full benchmark table & charts, profiling note, final cleanup, quality gate, tag `v1.0.0`.
+- (None — `v1.0.0` complete and all M0–M7 milestones released.)
 
 ## To Do
-- (All M0–M6 items finished; only M7 polish & `v1.0.0` release remaining.)
+- (No remaining M0–M7 tasks; see Future Scope below.)
 
 ## Future Scope
 - Metadata filtering during HNSW graph traversal

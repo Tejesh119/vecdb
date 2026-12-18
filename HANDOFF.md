@@ -8,10 +8,10 @@ Persistence uses a write-ahead log (WAL) plus periodic snapshots, and the server
 The project follows a strict SDLC with short-lived branches, Conventional Commits, automated quality gates, and M0–M7 milestones.
 
 ## 2. Current Status
-- **Milestone:** M6 (Benchmarks vs FAISS & hnswlib) — **complete**, tagged `v0.6.0`
-- **Branch:** `main` (fast-forward merged from `feat/m6-benchmarks`)
-- **Last commit hash:** see `git log -1` (tag `v0.6.0`)
-- **Is `main` green?** Yes — 47/47 tests pass, `clippy -D warnings` clean, **98.99%** coverage on `vecdb-hnsw`, **98.04%** on `vecdb-storage`, real SIFT1M (`N=50,000`) benchmarks complete.
+- **Milestone:** M7 (Final polish & release) — **complete**, tagged `v1.0.0`
+- **Branch:** `main` (all M0–M7 branches fast-forward merged and deleted)
+- **Last commit hash:** see `git log -1` (tag `v1.0.0`)
+- **Is `main` green?** Yes — 47/47 tests pass, `clippy -D warnings` clean, **98.99%** coverage on `vecdb-hnsw`, **98.04%** on `vecdb-storage`, real SIFT1M (`N=50,000`) benchmarks published in `README.md`.
 
 ## 3. Architecture
 Workspace crates:
@@ -75,9 +75,9 @@ bench\.venv\Scripts\python.exe -c "import numpy, matplotlib, faiss, hnswlib; pri
 - `cargo-flamegraph` on Windows uses ETW/`blondie` and may require an elevated shell or WSL for full symbols (M7).
 
 ## 8. Immediate Next Steps
-1. Create `docs/M4_REQUIREMENTS.md` specifying the binary WAL record format (magic, CRC32 checksum, seq/op tag for `CreateCollection`, `Insert`, `Delete`, `fsync` policy), atomic snapshot format (write temp + rename), and replay/truncation recovery semantics.
-2. Create branch `feat/m4-storage-wal-snapshots`, add `thiserror` (+ `crc32fast`, `serde`, `serde_json`, `bincode` or explicit LE binary encoding) and `tempfile` dev-dep to `crates/storage/Cargo.toml`, and implement `crates/storage/src/error.rs`, `wal.rs`, and `snapshot.rs`.
-3. Add unit tests and crash-recovery integration tests in `crates/storage/tests/` (truncated WAL tail, corrupt CRC mid-log, snapshot + trailing WAL replay, restart equivalence), verify 80%+ line coverage on `vecdb-storage`, merge to `main`, tag `v0.4.0`, and push.
+1. Optional performance pass: add AVX2/FMA SIMD distance kernels in `crates/hnsw/src/distance.rs` (runtime `is_x86_feature_detected!("avx2")` dispatch) and re-run `bench/compare.py` to close the ~1.7–2.1x query and ~9x build gap vs FAISS/hnswlib.
+2. Run full 1M SIFT1M benchmark (`$env:VECDB_BENCH_N = "1000000"`) after SIMD tuning and update `docs/M6_REQUIREMENTS.md` and `README.md`.
+3. Consider a `Future Scope` feature: tombstone compaction / background graph rebuild, metadata filtering, or scalar (`int8`) quantization.
 
 ## 9. Open Questions
 - Should the GitHub repository `https://github.com/Tejesh119/vecdb` stay **private** or be changed to **public**?

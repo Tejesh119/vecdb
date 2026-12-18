@@ -1198,15 +1198,17 @@ checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
 name = "vecdb-bench"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
+ "serde",
+ "serde_json",
  "vecdb-hnsw",
 ]
 
 [[package]]
 name = "vecdb-hnsw"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "proptest",
  "thiserror",
@@ -1214,7 +1216,7 @@ dependencies = [
 
 [[package]]
 name = "vecdb-server"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "axum",
  "http-body-util",
@@ -1232,7 +1234,7 @@ dependencies = [
 
 [[package]]
 name = "vecdb-storage"
-version = "0.0.0"
+version = "1.0.0"
 dependencies = [
  "crc32fast",
  "serde",
