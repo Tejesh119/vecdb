@@ -107,7 +107,12 @@ def extract_oha_metrics(data: dict) -> tuple[float, float, float, float, int]:
     ok_2xx = sum(int(v) for k, v in status_dist.items() if str(k).startswith("2"))
     total_non_2xx = sum(int(v) for k, v in status_dist.items() if not str(k).startswith("2"))
     err_dist = data.get("errorDistribution", {})
-    transport_errs = sum(int(v) for v in err_dist.values())
+    # Exclude oha's own client-side cancellation when the -z timer expires.
+    transport_errs = sum(
+        int(v)
+        for k, v in err_dist.items()
+        if "aborted due to deadline" not in str(k).lower()
+    )
     errors = total_non_2xx + transport_errs
     if ok_2xx == 0 and errors == 0:
         errors = int(summary.get("total", 0))
