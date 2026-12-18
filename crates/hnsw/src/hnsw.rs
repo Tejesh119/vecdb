@@ -397,7 +397,9 @@ impl HnswIndex {
                 curr_ep = best.slot;
             }
             let max_m = if lc == 0 { self.m_max0 } else { self.m_max };
-            let selected = self.select_neighbors_heuristic(&candidates, max_m);
+            // HNSW Algorithm 1 selects M outgoing neighbors on every layer;
+            // M_max0 = 2 * M is only the reverse-edge capacity cap on layer 0.
+            let selected = self.select_neighbors_heuristic(&candidates, self.m_max);
 
             self.set_neighbors_at(new_slot, lc, &selected);
 

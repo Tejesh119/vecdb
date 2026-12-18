@@ -37,9 +37,12 @@ Full SIFT 50k baseline (`vecdb-bench-cli`, `lto="fat"`, `codegen-units=1`,
      build distance calls).
 
 ## Planned One-Change-Per-Commit Fixes (C2)
-1. **Fix #1:** Select `config.m` neighbors per inserted node on all layers
+1. **Fix #1 (DONE):** Select `config.m` neighbors per inserted node on all layers
    (keeping `m_max0 = 2 * m` as layer-0 reverse-edge prune cap — matching HNSW
-   Algorithm 1, FAISS, and hnswlib). Re-measure build time & recall@10.
+   Algorithm 1, FAISS, and hnswlib).
+   - **SIFT 50k build time:** `29.25 s` → **`12.83 s`** (**2.28× faster**)
+   - **QPS @ `ef=32`:** `8,532` → **`12,021`** (+41%), **`ef=64`:** `5,339` → **`6,297`** (+18%), **`ef=128`:** `3,146` → **`3,739`** (+19%)
+   - **Recall@10:** `ef=32`: `0.9731 → 0.9704` (Δ `-0.0027`), `ef=64`: `0.9932 → 0.9921` (Δ `-0.0011`), `ef=128`: `0.9965 → 0.9960` (Δ `-0.0005`), `ef=256`: `0.9968 → 0.9968` (Δ `0.0000`), `ef=16`: `0.9267 → 0.9211` (Δ `-0.0056`).
 2. **Fix #2:** Reuse scratch buffers (`sorted`, `selected`, `discarded`,
    `scored`) in `SearchScratch` / `write_scratch` to remove per-insert/per-prune
    allocations. Re-measure build time & recall@10.
