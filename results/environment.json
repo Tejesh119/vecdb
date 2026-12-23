@@ -1,5 +1,5 @@
 {
-  "timestamp_utc": "2026-12-18T18:38:54.646942+00:00",
+  "timestamp_utc": "2026-12-23T20:18:41.474572+00:00",
   "os_environment": "native-windows",
   "os_platform": "Windows-11-10.0.26300-SP0",
   "python_version": "3.12.10",
@@ -49,16 +49,16 @@
   "rustc_version": "rustc 1.100.1 (20ddd0171 2026-11-25)",
   "cargo_version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
   "rust_build_flags": "-C target-cpu=native",
-  "vecdb_commit": "4105274",
-  "vecdb_branch": "feat/benchmarks",
+  "vecdb_commit": "6020277",
+  "vecdb_branch": "feat/v1.1-perf-and-report",
   "python_packages": {
     "numpy": "2.5.5",
     "h5py": "3.16.0",
     "faiss": "1.16.1",
     "hnswlib": "installed",
-    "chromadb": "not-installed",
-    "fastapi": "not-installed",
-    "uvicorn": "not-installed",
+    "chromadb": "1.5.9",
+    "fastapi": "0.168.3",
+    "uvicorn": "0.58.0",
     "psutil": "7.2.2"
   }
 }

@@ -224,24 +224,33 @@ def worker_python(engine: str, data_dir: Path, threads: int, ef_list: list[int])
 
 
 def run_subprocess_with_monitoring(cmd: list[str]) -> tuple[dict, bool]:
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    perf_samples: list[float] = []
-    # Sample initial counter once.
-    s0 = sample_cpu_perf_pct()
-    if s0["perf_pct"] is not None:
-        perf_samples.append(s0["perf_pct"])
+    import tempfile
 
-    while proc.poll() is None:
-        time.sleep(2.0)
-        if proc.poll() is not None:
-            break
-        s = sample_cpu_perf_pct()
-        if s["perf_pct"] is not None:
-            perf_samples.append(s["perf_pct"])
+    with (
+        tempfile.TemporaryFile(mode="w+", encoding="utf-8") as out_f,
+        tempfile.TemporaryFile(mode="w+", encoding="utf-8") as err_f,
+    ):
+        proc = subprocess.Popen(cmd, stdout=out_f, stderr=err_f, text=True)
+        perf_samples: list[float] = []
+        s0 = sample_cpu_perf_pct()
+        if s0["perf_pct"] is not None:
+            perf_samples.append(s0["perf_pct"])
 
-    stdout, stderr = proc.communicate()
-    if proc.returncode != 0:
-        raise RuntimeError(f"Benchmark subprocess failed ({proc.returncode}):\n{stderr}")
+        while proc.poll() is None:
+            time.sleep(2.0)
+            if proc.poll() is not None:
+                break
+            s = sample_cpu_perf_pct()
+            if s["perf_pct"] is not None:
+                perf_samples.append(s["perf_pct"])
+
+        rc = proc.wait()
+        out_f.seek(0)
+        err_f.seek(0)
+        stdout = out_f.read()
+        stderr = err_f.read()
+    if rc != 0:
+        raise RuntimeError(f"Benchmark subprocess failed ({rc}):\n{stderr}")
     return json.loads(stdout), detect_throttling(perf_samples)
 
 

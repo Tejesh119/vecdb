@@ -23,6 +23,13 @@ struct SweepPoint {
 }
 
 #[derive(Serialize)]
+struct RunSweep {
+    threads: usize,
+    run: usize,
+    points: Vec<SweepPoint>,
+}
+
+#[derive(Serialize)]
 struct BenchOutput {
     engine: &'static str,
     n: usize,
@@ -39,6 +46,7 @@ struct BenchOutput {
     mem_delta_mb: f64,
     peak_rss_mb: f64,
     sweep: Vec<SweepPoint>,
+    multi_runs: Vec<RunSweep>,
 }
 
 /// Returns `(current_rss_mb, peak_rss_mb)` for the current process.
@@ -336,14 +344,57 @@ fn main() {
         }
     }
 
-    let mut sweep = Vec::with_capacity(ef_list.len());
-    for ef in ef_list {
-        let pt = if threads == 1 {
-            run_queries_single(&index, &test, &gt, q, dim, k, ef, &mut scratch)
-        } else {
-            run_queries_parallel(&index, &test, &gt, q, dim, k, ef, threads)
+    let threads_list: Vec<usize> = parse_opt_arg(&args, "--threads-list")
+        .map(|s| {
+            s.split(',')
+                .map(|v| v.parse().expect("valid thread count"))
+                .collect()
+        })
+        .unwrap_or_else(|| vec![threads]);
+    let query_repeats: usize = parse_opt_arg(&args, "--query-repeats")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1)
+        .max(1);
+
+    let mut multi_runs = Vec::new();
+    let mut sweep = Vec::new();
+    for (ti, &th) in threads_list.iter().enumerate() {
+        let mask = match th {
+            1 => 0x1,
+            6 => 0x555,
+            _ => 0xFFFF,
         };
-        sweep.push(pt);
+        set_process_affinity(mask);
+        for run_idx in 1..=query_repeats {
+            let mut pts = Vec::with_capacity(ef_list.len());
+            for &ef in &ef_list {
+                let pt = if th == 1 {
+                    let nq = q.min(1000);
+                    run_queries_single(&index, &test, &gt, nq, dim, k, ef, &mut scratch)
+                } else {
+                    run_queries_parallel(&index, &test, &gt, q, dim, k, ef, th)
+                };
+                pts.push(pt);
+            }
+            if ti == 0 && run_idx == 1 {
+                // Keep legacy `sweep` populated from first run.
+                for p in &pts {
+                    sweep.push(SweepPoint {
+                        ef_search: p.ef_search,
+                        recall: p.recall,
+                        qps: p.qps,
+                        p50_ms: p.p50_ms,
+                        p95_ms: p.p95_ms,
+                        p99_ms: p.p99_ms,
+                    });
+                }
+            }
+            multi_runs.push(RunSweep {
+                threads: th,
+                run: run_idx,
+                points: pts,
+            });
+        }
     }
 
     let (_, peak_rss_mb) = process_memory_mb();
@@ -365,6 +416,7 @@ fn main() {
         mem_delta_mb,
         peak_rss_mb,
         sweep,
+        multi_runs,
     };
     println!(
         "{}",
