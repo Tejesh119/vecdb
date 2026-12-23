@@ -19,6 +19,10 @@ serde_json.workspace = true
 name = "vecdb-bench-cli"
 path = "src/bin/vecdb_bench_cli.rs"
 
+[[bin]]
+name = "validate-gt"
+path = "src/bin/validate_gt.rs"
+
 [dev-dependencies]
 criterion = "0.5"
 

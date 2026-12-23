@@ -1,0 +1,64 @@
+{
+  "timestamp_utc": "2026-12-23T20:18:41.474572+00:00",
+  "os_environment": "native-windows",
+  "os_platform": "Windows-11-10.0.26300-SP0",
+  "python_version": "3.12.10",
+  "cpu_model": "12th Gen Intel(R) Core(TM) i7-12650H",
+  "cpu_topology": {
+    "physical_cores": 10,
+    "logical_threads": 16,
+    "p_cores": {
+      "efficiency_class": 1,
+      "logical_cpus": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ]
+    },
+    "e_cores": {
+      "efficiency_class": 0,
+      "logical_cpus": [
+        12,
+        13,
+        14,
+        15
+      ]
+    },
+    "single_thread_mask": "0x1",
+    "pcore_6t_mask": "0x555",
+    "all_threads_mask": "0xffff"
+  },
+  "power": {
+    "os_environment": "native-windows",
+    "on_ac": true,
+    "battery_status_raw": 2,
+    "high_performance": true,
+    "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+    "checked": true
+  },
+  "thermal_monitoring": "MSAcpi_ThermalZoneTemperature unavailable non-elevated; logging Windows % Processor Performance and Processor Frequency counters",
+  "rustc_version": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "cargo_version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+  "rust_build_flags": "-C target-cpu=native",
+  "vecdb_commit": "6020277",
+  "vecdb_branch": "feat/v1.1-perf-and-report",
+  "python_packages": {
+    "numpy": "2.5.5",
+    "h5py": "3.16.0",
+    "faiss": "1.16.1",
+    "hnswlib": "installed",
+    "chromadb": "1.5.9",
+    "fastapi": "0.168.3",
+    "uvicorn": "0.58.0",
+    "psutil": "7.2.2"
+  }
+}

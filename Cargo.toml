@@ -8,7 +8,7 @@ members = [
 ]
 
 [workspace.package]
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 authors = ["Tejesh119"]
 repository = "https://github.com/Tejesh119/vecdb"
@@ -27,3 +27,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 crc32fast = "1"
 tempfile = "3"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
