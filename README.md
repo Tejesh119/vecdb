@@ -104,67 +104,44 @@ curl -s -X POST http://127.0.0.1:8080/collections/docs/search \
   -d '{"vector":[0.1,0.2,0.25],"k":2,"ef_search":64}'
 ```
 
-## Benchmarks (vs FAISS & hnswlib)
+## Benchmarks (vs FAISS, hnswlib & Chroma)
 
-Measured on a **50,000-vector prefix of real SIFT1M** (`sift-128-euclidean.hdf5`,
-`dim = 128`, `Q = 1,000` queries, `k = 10`, squared L2, `M = 16`,
-`ef_construction = 100`, **single-threaded** query evaluation against exact
-`faiss.IndexFlatL2` ground truth) on Intel Core i7-12650H (`rustc 1.100.1`,
-release build).
+Full methodology, SIFT100k/SIFT1M (`1t`, `6t`, `16t`) tables, Level B HTTP
+results, and honest limitations live in **[REPORT.md](REPORT.md)**.
 
-| Engine | ef_search | Recall@10 | QPS | p50 (ms) | p95 (ms) | p99 (ms) | Build (s) | Index RSS Δ (MB) | Peak RSS (MB) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| vecdb | 16 | 0.9267 | 13,368 | 0.074 | 0.104 | 0.130 | 29.25 | 34.3 | 68.2 |
-| vecdb | 32 | 0.9731 | 8,532 | 0.117 | 0.163 | 0.204 | 29.25 | 34.3 | 68.2 |
-| vecdb | 64 | 0.9932 | 5,339 | 0.192 | 0.250 | 0.289 | 29.25 | 34.3 | 68.2 |
-| vecdb | 128 | 0.9965 | 3,146 | 0.327 | 0.435 | 0.502 | 29.25 | 34.3 | 68.2 |
-| vecdb | 256 | 0.9968 | 2,391 | 0.424 | 0.583 | 0.651 | 29.25 | 34.3 | 68.2 |
-| faiss (IndexHNSWFlat) | 16 | 0.8886 | 31,637 | 0.029 | 0.038 | 0.044 | 5.26 | 46.2 | 134.2 |
-| faiss (IndexHNSWFlat) | 32 | 0.9588 | 20,240 | 0.047 | 0.060 | 0.072 | 5.26 | 46.2 | 134.2 |
-| faiss (IndexHNSWFlat) | 64 | 0.9910 | 11,984 | 0.082 | 0.098 | 0.112 | 5.26 | 46.2 | 134.2 |
-| faiss (IndexHNSWFlat) | 128 | 0.9985 | 6,370 | 0.156 | 0.186 | 0.211 | 5.26 | 46.2 | 134.2 |
-| faiss (IndexHNSWFlat) | 256 | 0.9996 | 3,069 | 0.325 | 0.390 | 0.431 | 5.26 | 46.2 | 134.2 |
-| hnswlib | 16 | 0.8909 | 37,555 | 0.024 | 0.032 | 0.038 | 4.39 | 45.5 | 133.3 |
-| hnswlib | 32 | 0.9578 | 24,357 | 0.039 | 0.050 | 0.062 | 4.39 | 45.5 | 133.3 |
-| hnswlib | 64 | 0.9914 | 14,666 | 0.066 | 0.086 | 0.107 | 4.39 | 45.5 | 133.3 |
-| hnswlib | 128 | 0.9976 | 7,791 | 0.128 | 0.163 | 0.191 | 4.39 | 45.5 | 133.3 |
-| hnswlib | 256 | 0.9988 | 4,848 | 0.205 | 0.266 | 0.294 | 4.39 | 45.5 | 133.3 |
+### Headline: QPS at Matched Recall@10 (Full SIFT1M, `N=1,000,000, d=128`, 1 P-core thread, median of 3 runs)
 
-![Recall@10 vs QPS](docs/bench_recall_qps.png)
+| Target Recall@10 | vecdb (Rust + AVX2+FMA) | hnswlib (C++) | faiss (IndexHNSWFlat)* |
+| ---: | ---: | ---: | ---: |
+| **0.90** | **13,668 QPS** (p50 `0.073 ms`) | 12,208 QPS (`0.080 ms`) | 10,494 QPS (`0.093 ms`) |
+| **0.95** | **8,902 QPS** (p50 `0.116 ms`) | 8,314 QPS (`0.124 ms`) | 7,039 QPS (`0.144 ms`) |
+| **0.99** | **3,956 QPS** (p50 `0.265 ms`) | 3,948 QPS (`0.260 ms`) | 3,103 QPS (`0.340 ms`) |
 
-![Query Latency Percentiles](docs/bench_latency.png)
+*`faiss` SIFT1M run was flagged `throttled=True` by the clock-drop monitor; see [REPORT.md](REPORT.md#6-limitations).
 
-*Memory methodology (C1):* Every engine runs in its own fresh process.
-**Index RSS Δ** = `rss_after_build - rss_before_build` (after dataset load,
-before index build). **Peak RSS** is the full process peak working set
-(includes runtime/interpreter + raw dataset buffer).
+- **SIFT1M Build / Index RSS Δ:** `hnswlib` `334.82 s / 792.0 MB` · `vecdb` **`355.61 s / 690.9 MB`** · `faiss` `381.97 s / 641.7 MB`.
+- **Level B HTTP (`sift20k`, `c=64`, `oha`, `0` errors):** `vecdb` (`axum`) **`46,456.8 RPS`** (`21.9 MB RSS`) vs `faiss-fastapi` `1,912.9 RPS` (`97.1 MB`) vs `chroma` `765.0 RPS` (`138.2 MB`).
 
-**Honest summary (pre-C2/C3):** `vecdb` uses the least memory (**34.3 MB**
-index delta / **68.2 MB** peak RSS vs FAISS **46.2 / 134.2 MB** and hnswlib
-**45.5 / 133.3 MB**), while running ~**2.2–2.8× slower** on queries and
-~**5.6–6.7× slower** on index build than C++ SIMD-optimized libraries (C2 and
-C3 address build hotspots and AVX2+FMA kernels next).
+![Recall@10 vs QPS](report/recall_vs_qps.png)
 
 ### Reproducing Benchmarks
 
 **Windows (PowerShell):**
 ```powershell
+# Full B0-B5 suite (Level A + Level B + plots)
+.\bench\run_all.ps1
+
 # Rust criterion micro-benchmarks
 cargo bench -p vecdb-bench --bench hnsw_bench
-
-# Python head-to-head vs FAISS & hnswlib (requires data/sift-128-euclidean.hdf5)
-cargo build --release --bin vecdb-bench-cli
-bench\.venv\Scripts\python.exe bench\compare.py
 ```
 
 **Linux / macOS:**
 ```bash
+# Full B0-B5 suite (Level A + Level B + plots)
+./bench/run_all.sh
+
 # Rust criterion micro-benchmarks
 cargo bench -p vecdb-bench --bench hnsw_bench
-
-# Python head-to-head vs FAISS & hnswlib (requires data/sift-128-euclidean.hdf5)
-cargo build --release --bin vecdb-bench-cli
-bench/.venv/bin/python bench/compare.py
 ```
 
 ## Documentation & Tracking

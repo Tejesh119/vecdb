@@ -8,10 +8,11 @@ Persistence uses a write-ahead log (WAL) plus periodic snapshots, and the server
 The project follows a strict SDLC with short-lived branches, Conventional Commits, automated quality gates, and M0–M7 milestones.
 
 ## 2. Current Status
-- **Milestone:** C0 (Hygiene) — **complete** on `main` (next: C1 → C2 → C3 → B0–B5 on `feat/v1.1-perf-and-report`, target tag `v1.1.0`)
-- **Branch:** `main` (note: earlier B0 draft commit `af70b77` is preserved on `origin/feat/benchmarks` for reuse in `feat/v1.1-perf-and-report`)
-- **Tag check:** `v1.0.0` verified locally and on `origin` (`00bafb7`).
-- **Is `main` green?** Yes — 47/47 tests pass, `clippy -D warnings` clean, `.github/workflows/ci.yml` added, freshly measured coverage: `vecdb-hnsw` **98.99%**, `vecdb-storage` **98.04%**, `vecdb-server` **85.65%** (total **95.49%**).
+- **Milestone:** `v1.1.0` (C0–C3 + B0–B5 performance optimization & benchmark report) — **complete**, tagged `v1.1.0`
+- **Branch:** `main` (merged via PR from `feat/v1.1-perf-and-report`)
+- **Is `main` green?** Yes — 52/52 Rust tests + 3/3 Python unit tests pass, `clippy -D warnings` clean, CI workflow `.github/workflows/ci.yml` active (Ubuntu + Windows).
+- **Coverage (`cargo llvm-cov`):** `vecdb-hnsw` **98.99%**, `vecdb-storage` **98.04%**, `vecdb-server` **85.65%** (**95.49%** total).
+- **Key artifacts:** [REPORT.md](REPORT.md), `results/{level_a.csv, level_b.csv, environment.json, tables.md}`, `report/{recall_vs_qps.png, latency_percentiles.png, build_time_memory.png, http_throughput.png}`.
 
 ## 3. Architecture
 Workspace crates:
